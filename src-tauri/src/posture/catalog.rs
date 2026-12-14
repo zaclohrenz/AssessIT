@@ -27,22 +27,22 @@ const fn reference(framework: &'static str, version: &'static str, id: &'static 
     Reference { framework, version, id, level, title }
 }
 
-pub const GCP_1_4: Reference = reference("CIS GCP", "4.0", "1.4", 1, "Service accounts have only Google-managed keys");
-pub const GCP_3_6: Reference = reference("CIS GCP", "4.0", "3.6", 2, "SSH is not open to the internet");
-pub const GCP_3_7: Reference = reference("CIS GCP", "4.0", "3.7", 2, "RDP is not open to the internet");
-pub const GWS_1_1_1: Reference = reference("CIS Google Workspace", "1.4", "1.1.1", 1, "Between two and four super admins");
-pub const GWS_4_1_1_1: Reference = reference("CIS Google Workspace", "1.4", "4.1.1.1", 1, "2-step verification enforced for admins");
-pub const GWS_4_1_1_3: Reference = reference("CIS Google Workspace", "1.4", "4.1.1.3", 1, "2-step verification enforced for all users");
-pub const GCP_5_1: Reference = reference("CIS GCP", "4.0", "5.1", 1, "Storage buckets are not publicly accessible");
-pub const M365_5_2_3_7: Reference = reference("CIS Microsoft 365", "6.0", "5.2.3.7", 2, "Email one-time passcode for external users is managed");
-pub const M365_1_1_3: Reference = reference("CIS Microsoft 365", "6.0", "1.1.3", 1, "Between two and four Global Administrators");
-pub const M365_5_1_5_1: Reference = reference("CIS Microsoft 365", "6.0", "5.1.5.1", 2, "Users cannot consent to apps on their own");
-pub const M365_5_1_6_2: Reference = reference("CIS Microsoft 365", "6.0", "5.1.6.2", 1, "Guest access is limited");
-pub const M365_5_2_2_1: Reference = reference("CIS Microsoft 365", "6.0", "5.2.2.1", 1, "MFA is required for administrative roles");
-pub const M365_5_2_2_2: Reference = reference("CIS Microsoft 365", "6.0", "5.2.2.2", 1, "MFA is required for all users");
-pub const M365_5_2_2_3: Reference = reference("CIS Microsoft 365", "6.0", "5.2.2.3", 1, "Legacy authentication is blocked");
-pub const M365_5_2_2_6: Reference = reference("CIS Microsoft 365", "6.0", "5.2.2.6", 1, "A user risk policy is enabled");
-pub const M365_5_2_2_7: Reference = reference("CIS Microsoft 365", "6.0", "5.2.2.7", 1, "A sign-in risk policy is enabled");
+pub const GCP_1_5: Reference = reference("CIS GCP", "5.0.1", "1.5", 1, "Service accounts have only Google-managed keys");
+pub const GCP_3_6: Reference = reference("CIS GCP", "5.0.1", "3.6", 2, "SSH is not open to the internet");
+pub const GCP_3_7: Reference = reference("CIS GCP", "5.0.1", "3.7", 2, "RDP is not open to the internet");
+pub const GWS_1_1_1: Reference = reference("CIS Google Workspace", "1.4.1", "1.1.1", 1, "Between two and four global admins");
+pub const GWS_4_1_1_1: Reference = reference("CIS Google Workspace", "1.4.1", "4.1.1.1", 1, "2-step verification enforced for admins");
+pub const GWS_4_1_1_3: Reference = reference("CIS Google Workspace", "1.4.1", "4.1.1.3", 1, "2-step verification enforced for all users");
+pub const GCP_5_1: Reference = reference("CIS GCP", "5.0.1", "5.1", 1, "Storage buckets are not publicly accessible");
+pub const M365_5_2_3_7: Reference = reference("CIS Microsoft 365", "7.0.0", "5.2.3.7", 2, "The email one-time passcode sign-in method is disabled");
+pub const M365_1_1_3: Reference = reference("CIS Microsoft 365", "7.0.0", "1.1.3", 1, "Between two and four Global Administrators");
+pub const M365_5_1_5_1: Reference = reference("CIS Microsoft 365", "7.0.0", "5.1.5.1", 2, "Users cannot consent to apps on their own");
+pub const M365_5_1_6_2: Reference = reference("CIS Microsoft 365", "7.0.0", "5.1.6.2", 1, "Guest access is limited");
+pub const M365_5_2_2_1: Reference = reference("CIS Microsoft 365", "7.0.0", "5.2.2.1", 1, "MFA is required for administrative roles");
+pub const M365_5_2_2_2: Reference = reference("CIS Microsoft 365", "7.0.0", "5.2.2.2", 1, "MFA is required for all users");
+pub const M365_5_2_2_3: Reference = reference("CIS Microsoft 365", "7.0.0", "5.2.2.3", 1, "Legacy authentication is blocked");
+pub const M365_5_2_2_6: Reference = reference("CIS Microsoft 365", "7.0.0", "5.2.2.6", 1, "A user risk policy is enabled");
+pub const M365_5_2_2_7: Reference = reference("CIS Microsoft 365", "7.0.0", "5.2.2.7", 1, "A sign-in risk policy is enabled");
 pub const NIST_AC_2: Reference = reference("NIST SP 800-53", "Rev 5", "AC-2", 1, "Accounts are managed and reviewed");
 pub const NIST_AC_3: Reference = reference("NIST SP 800-53", "Rev 5", "AC-3", 1, "Access is enforced");
 pub const NIST_AU_12: Reference = reference("NIST SP 800-53", "Rev 5", "AU-12", 1, "Audit records are generated");
@@ -59,10 +59,10 @@ pub const NIST_SA_22: Reference = reference("NIST SP 800-53", "Rev 5", "SA-22", 
 pub const NIST_SC_7: Reference = reference("NIST SP 800-53", "Rev 5", "SC-7", 1, "Network boundaries are protected");
 pub const NIST_SC_8: Reference = reference("NIST SP 800-53", "Rev 5", "SC-8", 2, "Data in transit is protected");
 pub const NIST_CP_9: Reference = reference("NIST SP 800-53", "Rev 5", "CP-9", 1, "Backups and recovery protection");
-pub const AWS_2_3: Reference = reference("CIS AWS", "6.0", "2.3", 1, "The root user has no access key");
-pub const AWS_2_4: Reference = reference("CIS AWS", "6.0", "2.4", 1, "The root user has MFA enabled");
-pub const AWS_6_3: Reference = reference("CIS AWS", "6.0", "6.3", 1, "No security group opens admin ports to 0.0.0.0/0");
-pub const AWS_6_4: Reference = reference("CIS AWS", "6.0", "6.4", 1, "No security group opens admin ports to ::/0");
+pub const AWS_2_4: Reference = reference("CIS AWS", "7.1.0", "2.4", 1, "The root user has no access key");
+pub const AWS_2_5: Reference = reference("CIS AWS", "7.1.0", "2.5", 1, "The root user has MFA enabled");
+pub const AWS_6_3: Reference = reference("CIS AWS", "7.1.0", "6.3", 1, "No security group opens admin ports to 0.0.0.0/0");
+pub const AWS_6_4: Reference = reference("CIS AWS", "7.1.0", "6.4", 1, "No security group opens admin ports to ::/0");
 
 /// P1 when any control the check maps to is Level 1, P2 when they are all Level 2, NR when none maps.
 pub fn priority_for(check: &Check) -> &'static str {

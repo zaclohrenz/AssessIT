@@ -103,7 +103,7 @@ pub const CHECKS: &[Check] = &[ROOT_MFA, ROOT_ACCESS_KEY, SG_ADMIN_PORTS];
 const ROOT_MFA: Check = Check {
     id: "CX-AWS-IAM-001", title: "Root user has no MFA device",
     provider: "aws", scope: "tenant",
-    refs: &[catalog::AWS_2_4],
+    refs: &[catalog::AWS_2_5],
     doc: "https://docs.aws.amazon.com/IAM/latest/UserGuide/enable-mfa-for-root.html", origin: "CIS",
     description: "Root user has no MFA device.\n\nWhat it tests: IAM's account summary says whether multi-factor authentication is enabled for the root user.\nWhy it matters: the root user can do everything in the account and cannot be limited by policy. A stolen password is enough without MFA.\nHow to fix: sign in as root and register a hardware or virtual MFA device.\nCIS AWS 6.0 2.4.",
     reads: &["aws.account_summary"], file: file!(), line: line!(), run: root_mfa,
@@ -116,7 +116,7 @@ fn root_mfa(ctx: &mut Ctx) -> Result<Vec<Fail>, SourceError> {
 const ROOT_ACCESS_KEY: Check = Check {
     id: "CX-AWS-IAM-002", title: "Root user has an access key",
     provider: "aws", scope: "tenant",
-    refs: &[catalog::AWS_2_3],
+    refs: &[catalog::AWS_2_4],
     doc: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user_manage_delete-key.html", origin: "CIS",
     description: "Root user has an access key.\n\nWhat it tests: IAM's account summary counts access keys that belong to the root user.\nWhy it matters: a root access key is full control of the account in one string, and it does not expire.\nHow to fix: delete the root access keys and use an IAM role or user for programmatic access.\nCIS AWS 6.0 2.3.",
     reads: &["aws.account_summary"], file: file!(), line: line!(), run: root_access_key,

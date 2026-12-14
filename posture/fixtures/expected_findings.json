@@ -2,7 +2,7 @@
   "aws": [
     {
       "command": "GET https://ec2.eu-west-1.amazonaws.com/?Action=DescribeSecurityGroups&Version=2016-11-15&MaxResults=1000",
-      "controls": "CIS AWS 6.0 6.3; CIS AWS 6.0 6.4",
+      "controls": "CIS AWS 7.1.0 6.3; CIS AWS 7.1.0 6.4",
       "evidence": "ports [22, 3389] open from ::/0",
       "native_id": "CX-AWS-EC2-001",
       "priority": "P1",
@@ -12,7 +12,7 @@
     },
     {
       "command": "GET https://ec2.us-east-1.amazonaws.com/?Action=DescribeSecurityGroups&Version=2016-11-15&MaxResults=1000",
-      "controls": "CIS AWS 6.0 6.3; CIS AWS 6.0 6.4",
+      "controls": "CIS AWS 7.1.0 6.3; CIS AWS 7.1.0 6.4",
       "evidence": "ports [22] open from 0.0.0.0/0",
       "native_id": "CX-AWS-EC2-001",
       "priority": "P1",
@@ -22,7 +22,7 @@
     },
     {
       "command": "GET https://iam.amazonaws.com/?Action=GetAccountSummary&Version=2010-05-08",
-      "controls": "CIS AWS 6.0 2.4",
+      "controls": "CIS AWS 7.1.0 2.5",
       "evidence": "AccountMFAEnabled is 0 for the root user",
       "native_id": "CX-AWS-IAM-001",
       "priority": "P1",
@@ -32,7 +32,7 @@
     },
     {
       "command": "GET https://iam.amazonaws.com/?Action=GetAccountSummary&Version=2010-05-08",
-      "controls": "CIS AWS 6.0 2.3",
+      "controls": "CIS AWS 7.1.0 2.4",
       "evidence": "AccountAccessKeysPresent is 1 for the root user",
       "native_id": "CX-AWS-IAM-002",
       "priority": "P1",
@@ -166,7 +166,7 @@
   "google": [
     {
       "command": "GET https://compute.googleapis.com/compute/v1/projects/sample-project-1/global/firewalls",
-      "controls": "CIS GCP 4.0 3.6; CIS GCP 4.0 3.7",
+      "controls": "CIS GCP 5.0.1 3.6; CIS GCP 5.0.1 3.7",
       "evidence": "ports [22] open from 0.0.0.0/0",
       "native_id": "CX-GCP-FW-001",
       "priority": "P2",
@@ -206,7 +206,7 @@
     },
     {
       "command": "GET https://iam.googleapis.com/v1/projects/sample-project-1/serviceAccounts/svc-etl%40sample-project-1.iam.gserviceaccount.com/keys?keyTypes=USER_MANAGED",
-      "controls": "CIS GCP 4.0 1.4",
+      "controls": "CIS GCP 5.0.1 1.5",
       "evidence": "user-managed key abc123 expires 2028-01-01T00:00:00Z",
       "native_id": "CX-GCP-SA-001",
       "priority": "P1",
@@ -216,7 +216,7 @@
     },
     {
       "command": "GET https://storage.googleapis.com/storage/v1/b/public-assets/iam",
-      "controls": "CIS GCP 4.0 5.1",
+      "controls": "CIS GCP 5.0.1 5.1",
       "evidence": "public members granted: allUsers",
       "native_id": "CX-GCP-STG-001",
       "priority": "P1",
@@ -236,7 +236,7 @@
     },
     {
       "command": "GET https://admin.googleapis.com/admin/directory/v1/users?customer=my_customer&maxResults=500&projection=full",
-      "controls": "CIS Google Workspace 1.4 4.1.1.1; CIS Google Workspace 1.4 4.1.1.3",
+      "controls": "CIS Google Workspace 1.4.1 4.1.1.1; CIS Google Workspace 1.4.1 4.1.1.3",
       "evidence": "super admin is not enrolled in 2-step verification",
       "native_id": "GWS-ADM-002",
       "priority": "P1",
@@ -246,7 +246,7 @@
     },
     {
       "command": "GET https://admin.googleapis.com/admin/directory/v1/users?customer=my_customer&maxResults=500&projection=full",
-      "controls": "CIS Google Workspace 1.4 4.1.1.1; CIS Google Workspace 1.4 4.1.1.3",
+      "controls": "CIS Google Workspace 1.4.1 4.1.1.1; CIS Google Workspace 1.4.1 4.1.1.3",
       "evidence": "2 active user(s) not enrolled in 2-step verification: ben@example.com, cho@example.com",
       "native_id": "GWS-USR-001",
       "priority": "P1",
@@ -258,7 +258,7 @@
   "microsoft": [
     {
       "command": "GET https://graph.microsoft.com/v1.0/policies/authenticationMethodsPolicy/authenticationMethodConfigurations/email",
-      "controls": "CIS Microsoft 365 6.0 5.2.3.7",
+      "controls": "CIS Microsoft 365 7.0.0 5.2.3.7",
       "evidence": "state=enabled, allowExternalIdToUseEmailOtp=default",
       "native_id": "CX-ENT-001",
       "priority": "P2",
@@ -318,7 +318,7 @@
     },
     {
       "command": "GET https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies",
-      "controls": "CIS Microsoft 365 6.0 5.2.2.3",
+      "controls": "CIS Microsoft 365 7.0.0 5.2.2.3",
       "evidence": "none blocks legacy authentication (1 enforced Conditional Access policy in total). 1 matching policy is in report-only mode don't enforce anything.",
       "native_id": "CX-ENT-008",
       "priority": "P1",
@@ -328,7 +328,7 @@
     },
     {
       "command": "GET https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies",
-      "controls": "CIS Microsoft 365 6.0 5.2.2.7",
+      "controls": "CIS Microsoft 365 7.0.0 5.2.2.7",
       "evidence": "none reacts to sign-in risk (needs Entra ID P2) (1 enforced Conditional Access policy in total).",
       "native_id": "CX-ENT-009",
       "priority": "P1",
@@ -338,7 +338,7 @@
     },
     {
       "command": "GET https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies",
-      "controls": "CIS Microsoft 365 6.0 5.2.2.6",
+      "controls": "CIS Microsoft 365 7.0.0 5.2.2.6",
       "evidence": "none reacts to user risk (needs Entra ID P2) (1 enforced Conditional Access policy in total).",
       "native_id": "CX-ENT-010",
       "priority": "P1",
@@ -348,7 +348,7 @@
     },
     {
       "command": "GET https://graph.microsoft.com/v1.0/roleManagement/directory/roleDefinitions?%24select=id%2CdisplayName%2CtemplateId; GET https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments?%24expand=principal",
-      "controls": "CIS Microsoft 365 6.0 1.1.3",
+      "controls": "CIS Microsoft 365 7.0.0 1.1.3",
       "evidence": "1 active Global Administrator: owner@example.test",
       "native_id": "CX-ENT-011",
       "priority": "P1",
@@ -358,7 +358,7 @@
     },
     {
       "command": "GET https://graph.microsoft.com/v1.0/policies/authorizationPolicy",
-      "controls": "CIS Microsoft 365 6.0 5.1.5.1",
+      "controls": "CIS Microsoft 365 7.0.0 5.1.5.1",
       "evidence": "users may consent under: ManagePermissionGrantsForSelf.microsoft-user-default-legacy",
       "native_id": "CX-ENT-012",
       "priority": "P2",
@@ -368,7 +368,7 @@
     },
     {
       "command": "GET https://graph.microsoft.com/v1.0/policies/authorizationPolicy",
-      "controls": "CIS Microsoft 365 6.0 5.1.6.2",
+      "controls": "CIS Microsoft 365 7.0.0 5.1.6.2",
       "evidence": "guestUserRoleId is the same-as-members role",
       "native_id": "CX-ENT-013",
       "priority": "P1",

@@ -290,7 +290,7 @@ fn bucket_public_access_prevention(ctx: &mut Ctx) -> Result<Vec<Fail>, SourceErr
 const SA_USER_KEYS: Check = Check {
     id: "CX-GCP-SA-001", title: "Service account has a user-managed key",
     provider: "google-cloud", scope: "service_account",
-    refs: &[catalog::GCP_1_4],
+    refs: &[catalog::GCP_1_5],
     doc: "https://docs.cloud.google.com/iam/docs/key-rotation", origin: "CIS",
     description: "Service account has a user-managed key.\n\nWhat it tests: user-managed keys on the service account (Google-managed keys are not listed).\nWhy it matters: a downloaded key file is a long-lived credential that can leak, and it does not rotate on its own.\nHow to fix: delete the key, and use workload identity or attached service accounts instead.\nCIS GCP 4.0 1.4.",
     reads: &["gcp.sa_keys"], file: file!(), line: line!(), run: sa_user_keys,
