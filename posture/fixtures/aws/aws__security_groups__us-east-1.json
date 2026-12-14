@@ -1,0 +1,8 @@
+[
+ {"groupId": "sg-0a1", "groupName": "ssh-from-anywhere", "ipPermissions": [
+   {"ipProtocol": "tcp", "fromPort": "22", "toPort": "22", "ipRanges": [{"cidrIp": "0.0.0.0/0"}], "ipv6Ranges": ""}]},
+ {"groupId": "sg-0b2", "groupName": "web", "ipPermissions": [
+   {"ipProtocol": "tcp", "fromPort": "443", "toPort": "443", "ipRanges": [{"cidrIp": "0.0.0.0/0"}], "ipv6Ranges": ""}]},
+ {"groupId": "sg-0c3", "groupName": "office-only", "ipPermissions": [
+   {"ipProtocol": "tcp", "fromPort": "22", "toPort": "22", "ipRanges": [{"cidrIp": "203.0.113.0/24"}], "ipv6Ranges": ""}]}
+]

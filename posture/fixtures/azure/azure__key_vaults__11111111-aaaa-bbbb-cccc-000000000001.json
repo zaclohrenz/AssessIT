@@ -1,0 +1,27 @@
+[
+  {
+    "name": "kvlegacy",
+    "properties": {
+      "enableRbacAuthorization": false,
+      "networkAcls": {
+        "defaultAction": "Allow"
+      },
+      "privateEndpointConnections": []
+    }
+  },
+  {
+    "name": "kvgood",
+    "properties": {
+      "enableRbacAuthorization": true,
+      "enablePurgeProtection": true,
+      "networkAcls": {
+        "defaultAction": "Deny"
+      },
+      "privateEndpointConnections": [
+        {
+          "id": "pe-1"
+        }
+      ]
+    }
+  }
+]

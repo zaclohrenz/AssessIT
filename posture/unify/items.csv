@@ -1,0 +1,19 @@
+ItemID,Item,GoogleID,AWSID,MicrosoftID
+ITM-001,No more than 3 super admins on Google Workspace,GWS-ADM-001,,
+ITM-002,Every super admin uses 2-step sign-in,GWS-ADM-002,,
+ITM-003,Every active user uses 2-step sign-in,GWS-USR-001,,
+ITM-004,Admin ports (SSH or RDP) are not open to the whole internet,CX-GCP-FW-001,,CX-AZ-NET-001
+ITM-005,No project grants access to everyone on the internet,CX-GCP-IAM-001,,
+ITM-006,Owner and Editor roles are not handed out on projects,CX-GCP-IAM-002,,
+ITM-007,Storage is not readable by everyone on the internet,CX-GCP-STG-001,,CX-AZ-STG-001
+ITM-008,Storage blocks public access by policy,CX-GCP-STG-002,,CX-AZ-STG-003
+ITM-009,Storage requires encrypted connections,,,CX-AZ-STG-002
+ITM-010,Service accounts do not use user-made keys,CX-GCP-SA-001,,
+ITM-011,Key vaults keep deleted items recoverable,,,CX-AZ-KV-001
+ITM-012,Key vaults are not reachable from the public internet,,,CX-AZ-KV-002
+ITM-013,No network rule opens every port to the internet,,,CX-AZ-NET-002
+ITM-014,Apps use certificates instead of passwords,,,CX-ENT-002
+ITM-015,App credentials are renewed before they expire,,,CX-ENT-003
+ITM-016,Apps are not granted broad admin-approved permissions,,,CX-ENT-004
+ITM-017,Guest email sign-in is set explicitly,,,CX-ENT-001
+ITM-018,Legacy Azure AD Graph access is removed,,,CX-ENT-005

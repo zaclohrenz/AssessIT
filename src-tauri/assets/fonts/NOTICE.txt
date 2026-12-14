@@ -1,0 +1,2 @@
+Roboto (Apache License 2.0, Copyright Google). Bundled so the PDF report looks the same on every OS.
+https://github.com/googlefonts/roboto

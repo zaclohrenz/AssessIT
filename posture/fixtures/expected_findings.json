@@ -1,0 +1,380 @@
+{
+  "aws": [
+    {
+      "command": "GET https://ec2.eu-west-1.amazonaws.com/?Action=DescribeSecurityGroups&Version=2016-11-15&MaxResults=1000",
+      "controls": "CIS AWS 6.0 6.3; CIS AWS 6.0 6.4",
+      "evidence": "ports [22, 3389] open from ::/0",
+      "native_id": "CX-AWS-EC2-001",
+      "priority": "P1",
+      "provider": "aws",
+      "resource": "eu-west-1/sg-0d4 (everything-open)",
+      "title": "Security group opens admin ports (22 or 3389) to the internet"
+    },
+    {
+      "command": "GET https://ec2.us-east-1.amazonaws.com/?Action=DescribeSecurityGroups&Version=2016-11-15&MaxResults=1000",
+      "controls": "CIS AWS 6.0 6.3; CIS AWS 6.0 6.4",
+      "evidence": "ports [22] open from 0.0.0.0/0",
+      "native_id": "CX-AWS-EC2-001",
+      "priority": "P1",
+      "provider": "aws",
+      "resource": "us-east-1/sg-0a1 (ssh-from-anywhere)",
+      "title": "Security group opens admin ports (22 or 3389) to the internet"
+    },
+    {
+      "command": "GET https://iam.amazonaws.com/?Action=GetAccountSummary&Version=2010-05-08",
+      "controls": "CIS AWS 6.0 2.4",
+      "evidence": "AccountMFAEnabled is 0 for the root user",
+      "native_id": "CX-AWS-IAM-001",
+      "priority": "P1",
+      "provider": "aws",
+      "resource": "tenant",
+      "title": "Root user has no MFA device"
+    },
+    {
+      "command": "GET https://iam.amazonaws.com/?Action=GetAccountSummary&Version=2010-05-08",
+      "controls": "CIS AWS 6.0 2.3",
+      "evidence": "AccountAccessKeysPresent is 1 for the root user",
+      "native_id": "CX-AWS-IAM-002",
+      "priority": "P1",
+      "provider": "aws",
+      "resource": "tenant",
+      "title": "Root user has an access key"
+    }
+  ],
+  "azure": [
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.Security/assessments?api-version=2021-06-01&%24expand=metadata; GET https://management.azure.com/subscriptions?api-version=2022-12-01",
+      "controls": "",
+      "evidence": "Some newer Defender recommendation we have no control for (Microsoft severity: Low)",
+      "native_id": "CX-AZ-DEF-001",
+      "priority": "NR",
+      "provider": "azure",
+      "resource": "Sample production",
+      "title": "A Microsoft Defender for Cloud recommendation has no matching control"
+    },
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.Security/assessments?api-version=2021-06-01&%24expand=metadata; GET https://management.azure.com/subscriptions?api-version=2022-12-01",
+      "controls": "NIST SP 800-53 Rev 5 AC-6",
+      "evidence": "Azure overprovisioned identities should have only the necessary permissions (Microsoft severity: Medium)",
+      "native_id": "CX-AZ-DEF-AC6",
+      "priority": "P2",
+      "provider": "azure",
+      "resource": "Sample production",
+      "title": "An identity has more access than it needs"
+    },
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.Security/assessments?api-version=2021-06-01&%24expand=metadata",
+      "controls": "NIST SP 800-53 Rev 5 CP-9",
+      "evidence": "Key vaults should have deletion protection enabled (Microsoft severity: Medium)",
+      "native_id": "CX-AZ-DEF-CP9",
+      "priority": "P1",
+      "provider": "azure",
+      "resource": "kvlegacy (Key vault, resource group rg-app)",
+      "title": "Recovery protection is off"
+    },
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01; GET https://management.azure.com/subscriptions?api-version=2022-12-01",
+      "controls": "NIST SP 800-53 Rev 5 AC-6",
+      "evidence": "5 Owner assignments on the subscription: group-1, user-1, user-2, user-3, user-5",
+      "native_id": "CX-AZ-IAM-001",
+      "priority": "P2",
+      "provider": "azure",
+      "resource": "Sample production",
+      "title": "Subscription has more than three Owners"
+    },
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.Authorization/roleAssignments?api-version=2022-04-01",
+      "controls": "NIST SP 800-53 Rev 5 AC-6",
+      "evidence": "Contributor at /subscriptions/11111111-aaaa-bbbb-cccc-000000000001 (look the id up in Entra: Enterprise applications, Object ID)",
+      "native_id": "CX-AZ-IAM-002",
+      "priority": "P2",
+      "provider": "azure",
+      "resource": "service principal sp-deploy",
+      "title": "Service principal holds an administrative role"
+    },
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.KeyVault/vaults?api-version=2023-07-01",
+      "controls": "NIST SP 800-53 Rev 5 AC-6",
+      "evidence": "enableRbacAuthorization is off",
+      "native_id": "CX-AZ-KV-001",
+      "priority": "P2",
+      "provider": "azure",
+      "resource": "kvlegacy",
+      "title": "Key vault uses access policies instead of Azure RBAC"
+    },
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.KeyVault/vaults?api-version=2023-07-01",
+      "controls": "NIST SP 800-53 Rev 5 CP-9",
+      "evidence": "enablePurgeProtection is off",
+      "native_id": "CX-AZ-KV-002",
+      "priority": "P1",
+      "provider": "azure",
+      "resource": "kvlegacy",
+      "title": "Key vault has no purge protection"
+    },
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.KeyVault/vaults?api-version=2023-07-01",
+      "controls": "NIST SP 800-53 Rev 5 SC-7",
+      "evidence": "networkAcls.defaultAction=Allow",
+      "native_id": "CX-AZ-KV-003",
+      "priority": "P1",
+      "provider": "azure",
+      "resource": "kvlegacy",
+      "title": "Key vault firewall allows all networks"
+    },
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.KeyVault/vaults?api-version=2023-07-01",
+      "controls": "NIST SP 800-53 Rev 5 SC-7",
+      "evidence": "no private endpoint connections",
+      "native_id": "CX-AZ-KV-004",
+      "priority": "P1",
+      "provider": "azure",
+      "resource": "kvlegacy",
+      "title": "Key vault has no private endpoint"
+    },
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.Storage/storageAccounts?api-version=2023-01-01",
+      "controls": "NIST SP 800-53 Rev 5 AC-22",
+      "evidence": "allowBlobPublicAccess=true",
+      "native_id": "CX-AZ-STG-001",
+      "priority": "P1",
+      "provider": "azure",
+      "resource": "stpublic",
+      "title": "Storage account allows public blob access"
+    },
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.Storage/storageAccounts?api-version=2023-01-01",
+      "controls": "NIST SP 800-53 Rev 5 SC-8",
+      "evidence": "supportsHttpsTrafficOnly=false",
+      "native_id": "CX-AZ-STG-002",
+      "priority": "P2",
+      "provider": "azure",
+      "resource": "stpublic",
+      "title": "Storage account accepts unencrypted (HTTP) requests"
+    },
+    {
+      "command": "GET https://management.azure.com/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/providers/Microsoft.Storage/storageAccounts?api-version=2023-01-01",
+      "controls": "NIST SP 800-53 Rev 5 SC-7",
+      "evidence": "networkAcls.defaultAction=Allow, publicNetworkAccess=Enabled",
+      "native_id": "CX-AZ-STG-003",
+      "priority": "P1",
+      "provider": "azure",
+      "resource": "stpublic",
+      "title": "Storage account firewall allows all networks"
+    }
+  ],
+  "google": [
+    {
+      "command": "GET https://compute.googleapis.com/compute/v1/projects/sample-project-1/global/firewalls",
+      "controls": "CIS GCP 4.0 3.6; CIS GCP 4.0 3.7",
+      "evidence": "ports [22] open from 0.0.0.0/0",
+      "native_id": "CX-GCP-FW-001",
+      "priority": "P2",
+      "provider": "google-cloud",
+      "resource": "sample-project-1/allow-ssh-world",
+      "title": "Firewall rule opens admin ports (22 or 3389) to 0.0.0.0/0"
+    },
+    {
+      "command": "POST https://cloudresourcemanager.googleapis.com/v1/projects/sample-project-1:getIamPolicy",
+      "controls": "NIST SP 800-53 Rev 5 AC-22",
+      "evidence": "roles/storage.objectViewer granted to allUsers",
+      "native_id": "CX-GCP-IAM-001",
+      "priority": "P1",
+      "provider": "google-cloud",
+      "resource": "sample-project-1",
+      "title": "Project grants a role to allUsers or allAuthenticatedUsers"
+    },
+    {
+      "command": "POST https://cloudresourcemanager.googleapis.com/v1/projects/sample-project-1:getIamPolicy",
+      "controls": "NIST SP 800-53 Rev 5 AC-6",
+      "evidence": "roles/editor granted to 1 member(s): group:devs@example.com",
+      "native_id": "CX-GCP-IAM-002",
+      "priority": "P2",
+      "provider": "google-cloud",
+      "resource": "sample-project-1",
+      "title": "Primitive role (Owner or Editor) granted on a project"
+    },
+    {
+      "command": "POST https://cloudresourcemanager.googleapis.com/v1/projects/sample-project-1:getIamPolicy",
+      "controls": "NIST SP 800-53 Rev 5 AC-6",
+      "evidence": "roles/owner granted to 2 member(s): user:a@example.com, user:b@example.com",
+      "native_id": "CX-GCP-IAM-002",
+      "priority": "P2",
+      "provider": "google-cloud",
+      "resource": "sample-project-1",
+      "title": "Primitive role (Owner or Editor) granted on a project"
+    },
+    {
+      "command": "GET https://iam.googleapis.com/v1/projects/sample-project-1/serviceAccounts/svc-etl%40sample-project-1.iam.gserviceaccount.com/keys?keyTypes=USER_MANAGED",
+      "controls": "CIS GCP 4.0 1.4",
+      "evidence": "user-managed key abc123 expires 2028-01-01T00:00:00Z",
+      "native_id": "CX-GCP-SA-001",
+      "priority": "P1",
+      "provider": "google-cloud",
+      "resource": "sample-project-1/svc-etl@sample-project-1.iam.gserviceaccount.com",
+      "title": "Service account has a user-managed key"
+    },
+    {
+      "command": "GET https://storage.googleapis.com/storage/v1/b/public-assets/iam",
+      "controls": "CIS GCP 4.0 5.1",
+      "evidence": "public members granted: allUsers",
+      "native_id": "CX-GCP-STG-001",
+      "priority": "P1",
+      "provider": "google-cloud",
+      "resource": "sample-project-1/public-assets",
+      "title": "Bucket grants a role to allUsers or allAuthenticatedUsers"
+    },
+    {
+      "command": "GET https://storage.googleapis.com/storage/v1/b/public-assets",
+      "controls": "NIST SP 800-53 Rev 5 AC-22",
+      "evidence": "publicAccessPrevention=inherited",
+      "native_id": "CX-GCP-STG-002",
+      "priority": "P1",
+      "provider": "google-cloud",
+      "resource": "sample-project-1/public-assets",
+      "title": "Bucket does not enforce public access prevention"
+    },
+    {
+      "command": "GET https://admin.googleapis.com/admin/directory/v1/users?customer=my_customer&maxResults=500&projection=full",
+      "controls": "CIS Google Workspace 1.4 4.1.1.1; CIS Google Workspace 1.4 4.1.1.3",
+      "evidence": "super admin is not enrolled in 2-step verification",
+      "native_id": "GWS-ADM-002",
+      "priority": "P1",
+      "provider": "google-workspace",
+      "resource": "admin3@example.com",
+      "title": "Super admin is not enrolled in 2-step verification"
+    },
+    {
+      "command": "GET https://admin.googleapis.com/admin/directory/v1/users?customer=my_customer&maxResults=500&projection=full",
+      "controls": "CIS Google Workspace 1.4 4.1.1.1; CIS Google Workspace 1.4 4.1.1.3",
+      "evidence": "2 active user(s) not enrolled in 2-step verification: ben@example.com, cho@example.com",
+      "native_id": "GWS-USR-001",
+      "priority": "P1",
+      "provider": "google-workspace",
+      "resource": "Workspace users",
+      "title": "Active non-admin users not enrolled in 2-step verification"
+    }
+  ],
+  "microsoft": [
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/policies/authenticationMethodsPolicy/authenticationMethodConfigurations/email",
+      "controls": "CIS Microsoft 365 6.0 5.2.3.7",
+      "evidence": "state=enabled, allowExternalIdToUseEmailOtp=default",
+      "native_id": "CX-ENT-001",
+      "priority": "P2",
+      "provider": "entra",
+      "resource": "emailOTPMethodPolicy",
+      "title": "Email one-time codes for external identities are not explicitly set"
+    },
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/applications?%24select=id%2CdisplayName%2CpasswordCredentials%2CkeyCredentials; GET https://graph.microsoft.com/v1.0/servicePrincipals?%24select=id%2CappId%2CdisplayName%2CappOwnerOrganizationId%2CappRoles%2CpasswordCredentials%2CkeyCredentials",
+      "controls": "NIST SP 800-53 Rev 5 IA-5",
+      "evidence": "1 password credential(s)",
+      "native_id": "CX-ENT-002",
+      "priority": "P1",
+      "provider": "entra",
+      "resource": "Legacy ETL",
+      "title": "Application uses a password credential"
+    },
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/applications?%24select=id%2CdisplayName%2CpasswordCredentials%2CkeyCredentials; GET https://graph.microsoft.com/v1.0/servicePrincipals?%24select=id%2CappId%2CdisplayName%2CappOwnerOrganizationId%2CappRoles%2CpasswordCredentials%2CkeyCredentials",
+      "controls": "NIST SP 800-53 Rev 5 IA-5",
+      "evidence": "latest certificate credential ends 2026-12-20",
+      "native_id": "CX-ENT-003",
+      "priority": "P1",
+      "provider": "entra",
+      "resource": "Expiring Cert",
+      "title": "Latest app credential ends within one month, or has ended"
+    },
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/applications?%24select=id%2CdisplayName%2CpasswordCredentials%2CkeyCredentials; GET https://graph.microsoft.com/v1.0/servicePrincipals?%24select=id%2CappId%2CdisplayName%2CappOwnerOrganizationId%2CappRoles%2CpasswordCredentials%2CkeyCredentials",
+      "controls": "NIST SP 800-53 Rev 5 IA-5",
+      "evidence": "latest password credential ends 2024-01-01",
+      "native_id": "CX-ENT-003",
+      "priority": "P1",
+      "provider": "entra",
+      "resource": "Legacy ETL",
+      "title": "Latest app credential ends within one month, or has ended"
+    },
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/oauth2PermissionGrants; GET https://graph.microsoft.com/v1.0/servicePrincipals?%24select=id%2CappId%2CdisplayName%2CappOwnerOrganizationId%2CappRoles%2CpasswordCredentials%2CkeyCredentials",
+      "controls": "NIST SP 800-53 Rev 5 AC-6",
+      "evidence": "Mail.ReadWrite (admin consent)",
+      "native_id": "CX-ENT-004",
+      "priority": "P2",
+      "provider": "entra",
+      "resource": "Contoso Reporter",
+      "title": "Non-Microsoft app holds a ReadWrite or Mail permission"
+    },
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/oauth2PermissionGrants; GET https://graph.microsoft.com/v1.0/servicePrincipals?%24select=id%2CappId%2CdisplayName%2CappOwnerOrganizationId%2CappRoles%2CpasswordCredentials%2CkeyCredentials",
+      "controls": "NIST SP 800-53 Rev 5 SA-22",
+      "evidence": "grant user_impersonation to Azure AD Graph",
+      "native_id": "CX-ENT-005",
+      "priority": "P1",
+      "provider": "entra",
+      "resource": "Old Connector",
+      "title": "Grant to legacy Azure AD Graph"
+    },
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies",
+      "controls": "CIS Microsoft 365 6.0 5.2.2.3",
+      "evidence": "none blocks legacy authentication (1 enforced Conditional Access policy in total). 1 matching policy is in report-only mode don't enforce anything.",
+      "native_id": "CX-ENT-008",
+      "priority": "P1",
+      "provider": "entra",
+      "resource": "Conditional Access",
+      "title": "No enforced Conditional Access policy blocks legacy authentication"
+    },
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies",
+      "controls": "CIS Microsoft 365 6.0 5.2.2.7",
+      "evidence": "none reacts to sign-in risk (needs Entra ID P2) (1 enforced Conditional Access policy in total).",
+      "native_id": "CX-ENT-009",
+      "priority": "P1",
+      "provider": "entra",
+      "resource": "Conditional Access",
+      "title": "No enforced sign-in risk policy"
+    },
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies",
+      "controls": "CIS Microsoft 365 6.0 5.2.2.6",
+      "evidence": "none reacts to user risk (needs Entra ID P2) (1 enforced Conditional Access policy in total).",
+      "native_id": "CX-ENT-010",
+      "priority": "P1",
+      "provider": "entra",
+      "resource": "Conditional Access",
+      "title": "No enforced user risk policy"
+    },
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/roleManagement/directory/roleDefinitions?%24select=id%2CdisplayName%2CtemplateId; GET https://graph.microsoft.com/v1.0/roleManagement/directory/roleAssignments?%24expand=principal",
+      "controls": "CIS Microsoft 365 6.0 1.1.3",
+      "evidence": "1 active Global Administrator: owner@example.test",
+      "native_id": "CX-ENT-011",
+      "priority": "P1",
+      "provider": "entra",
+      "resource": "Global Administrator role",
+      "title": "Global Administrator count is outside two to four"
+    },
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/policies/authorizationPolicy",
+      "controls": "CIS Microsoft 365 6.0 5.1.5.1",
+      "evidence": "users may consent under: ManagePermissionGrantsForSelf.microsoft-user-default-legacy",
+      "native_id": "CX-ENT-012",
+      "priority": "P2",
+      "provider": "entra",
+      "resource": "authorizationPolicy",
+      "title": "Users can consent to apps accessing company data"
+    },
+    {
+      "command": "GET https://graph.microsoft.com/v1.0/policies/authorizationPolicy",
+      "controls": "CIS Microsoft 365 6.0 5.1.6.2",
+      "evidence": "guestUserRoleId is the same-as-members role",
+      "native_id": "CX-ENT-013",
+      "priority": "P1",
+      "provider": "entra",
+      "resource": "authorizationPolicy",
+      "title": "Guest users have the same directory access as members"
+    }
+  ]
+}

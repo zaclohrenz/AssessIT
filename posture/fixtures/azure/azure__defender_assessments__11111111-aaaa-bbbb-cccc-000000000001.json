@@ -1,0 +1,66 @@
+[
+  {
+    "name": "Azure overprovisioned identities should have only the necessary permissions",
+    "properties": {
+      "displayName": "Azure overprovisioned identities should have only the necessary permissions",
+      "status": {
+        "code": "Unhealthy"
+      },
+      "resourceDetails": {
+        "Source": "Azure",
+        "Id": "/subscriptions/11111111-aaaa-bbbb-cccc-000000000001"
+      },
+      "metadata": {
+        "severity": "Medium"
+      }
+    }
+  },
+  {
+    "name": "Key vaults should have deletion protection enabled",
+    "properties": {
+      "displayName": "Key vaults should have deletion protection enabled",
+      "status": {
+        "code": "Unhealthy"
+      },
+      "resourceDetails": {
+        "Source": "Azure",
+        "Id": "/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/resourceGroups/rg-app/providers/Microsoft.KeyVault/vaults/kvlegacy"
+      },
+      "metadata": {
+        "severity": "Medium"
+      }
+    }
+  },
+  {
+    "name": "Storage account public access should be disallowed",
+    "properties": {
+      "displayName": "Storage account public access should be disallowed",
+      "status": {
+        "code": "Healthy"
+      },
+      "resourceDetails": {
+        "Source": "Azure",
+        "Id": "/subscriptions/11111111-aaaa-bbbb-cccc-000000000001/resourceGroups/rg-app/providers/Microsoft.Storage/storageAccounts/stprivate"
+      },
+      "metadata": {
+        "severity": "High"
+      }
+    }
+  },
+  {
+    "name": "Some newer Defender recommendation we have no control for",
+    "properties": {
+      "displayName": "Some newer Defender recommendation we have no control for",
+      "status": {
+        "code": "Unhealthy"
+      },
+      "resourceDetails": {
+        "Source": "Azure",
+        "Id": "/subscriptions/11111111-aaaa-bbbb-cccc-000000000001"
+      },
+      "metadata": {
+        "severity": "Low"
+      }
+    }
+  }
+]

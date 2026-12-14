@@ -1,0 +1,4 @@
+[
+ {"groupId": "sg-0d4", "groupName": "everything-open", "ipPermissions": [
+   {"ipProtocol": "-1", "ipRanges": "", "ipv6Ranges": [{"cidrIpv6": "::/0"}]}]}
+]

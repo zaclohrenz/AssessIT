@@ -1,0 +1,49 @@
+[
+  {
+    "primaryEmail": "admin1@example.com",
+    "isAdmin": true,
+    "isEnrolledIn2Sv": true
+  },
+  {
+    "primaryEmail": "admin2@example.com",
+    "isAdmin": true,
+    "isEnrolledIn2Sv": true
+  },
+  {
+    "primaryEmail": "admin3@example.com",
+    "isAdmin": true,
+    "isEnrolledIn2Sv": false
+  },
+  {
+    "primaryEmail": "admin4@example.com",
+    "isAdmin": true,
+    "isEnrolledIn2Sv": true
+  },
+  {
+    "primaryEmail": "former.admin@example.com",
+    "isAdmin": true,
+    "suspended": true,
+    "isEnrolledIn2Sv": false
+  },
+  {
+    "primaryEmail": "ana@example.com",
+    "isAdmin": false,
+    "isEnrolledIn2Sv": true
+  },
+  {
+    "primaryEmail": "ben@example.com",
+    "isAdmin": false,
+    "isEnrolledIn2Sv": false
+  },
+  {
+    "primaryEmail": "cho@example.com",
+    "isAdmin": false,
+    "isEnrolledIn2Sv": false
+  },
+  {
+    "primaryEmail": "dee@example.com",
+    "isAdmin": false,
+    "archived": true,
+    "isEnrolledIn2Sv": false
+  }
+]

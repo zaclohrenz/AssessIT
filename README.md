@@ -13,7 +13,9 @@ AssessIT is a free desktop app for macOS, Windows and Linux:
 3. **Get the decision.** You get a risk score, band, decision (Approved / Approved with Conditions / Denied), the biggest risk drivers, a path to approval and a ready-to-send message.
 4. **Send it for approval** to a SharePoint list (or any webhook), or **export a PDF**.
 
-The left-hand pane shows what's left: yellow **TODO**, purple **REVIEW** for AI answers nobody has checked yet, green **OK**. You can still submit early. **Submit YOLO 🤠** sends it anyway, after a warning, with every open issue flagged at the top for the approvers.
+AssessIT also has two tools beside the vendor assessment: a **cloud risk assessment** that scans your own AWS, Google Cloud, Microsoft Entra and Azure accounts, and **vulnerability triage** for CISA's SSVC decision on a CVE. The left-hand pane groups them as Software risk, Cloud risk and Vulnerability risk. Only the group you're in is open, and Settings and the version live in the menu at the bottom left.
+
+The software assessment's pane shows what's left: yellow **TODO**, purple **REVIEW** for AI answers nobody has checked yet, green **OK**. You can still submit early. **Submit YOLO 🤠** sends it anyway, after a warning, with every open issue flagged at the top for the approvers.
 
 ## Install
 
@@ -72,6 +74,19 @@ Admins can set a managed URL users can't override in `/etc/assessit/config-url`.
 AI answers stay tagged **AI · confidence** until you edit them, and questions only your organization can answer are flagged **Confirm internally**. Answers you typed are never overwritten.
 
 **You're the one vouching for the result.** When any answer came from AI, the report reminds you to look the answers over and offers a short tick-box, *I agree with the AI's research*. It never blocks submitting. If you tick it, your name and the date go into the PDF, Excel export and submission, so approvers can see you agreed; if not, they're told the box wasn't ticked. Assessments with no AI answers don't show it. The notes and source links under each answer are there for the look-over.
+
+## Cloud risk assessment
+
+Checks your cloud accounts for well-known risks (open SSH/RDP, public storage, super-admin sprawl, accounts without multi-factor sign-in, missing Conditional Access, Defender for Cloud recommendations) and produces a report and PDF.
+
+- **Sign in with your browser.** Each provider's own sign-in page opens in your browser: Microsoft (Entra and Azure, one sign-in), Google, and the AWS console. No API keys and no cloud command-line tools. AssessIT never runs `aws`, `gcloud` or `az`, and needs none installed. AWS also accepts `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in the environment.
+- **Read-only, and you can verify it.** The scans are Rust code inside the app. Every request it can send is declared in advance and anything not on the list is refused. Open **Every request it can send** on the scan page, or read [`posture/COMMANDS.md`](posture/COMMANDS.md). Results stay on your computer; nothing goes to AssessIT or GitHub. (Google's and Microsoft's sign-in grant a token that could technically write, so use an account with a Viewer or Reader role.)
+- **Priority is not hand-rated.** Each finding maps to a control in a published standard: the CIS benchmark profile level (Level 1 or 2), or the NIST SP 800-53 baseline for Defender recommendations (Low = Level 1, Moderate = Level 2). A finding with no mapping shows as "Not rated".
+- **Honest about gaps.** If a read fails, the report says it is incomplete instead of showing a false "clean". Switched-off APIs that just mean "nothing there" are told apart from permission errors.
+- **Report.** Filter by cloud and severity, see the biggest contributors, and save a PDF (built in the background so it is ready when you click).
+- **Google needs a sign-in client you create.** AssessIT ships no Google credentials. Clicking **Google Cloud** the first time walks you through creating a Desktop app client in your own Google Cloud project (links open through Google's account chooser, with copy buttons and a file picker). The client file stays on your computer and can be removed in Settings. With it the scan also checks Workspace admins and 2-step verification.
+
+Try it without an account using **Try with sample data**. How the checks work and how to add one: [`posture/README.md`](posture/README.md).
 
 ## How the score works
 
@@ -187,6 +202,7 @@ Setup takes about 20 minutes for a SharePoint admin: the list, permissions, a fr
 - Assessments stay on your computer: autosaved in the app, or saved as `.assessit.json` files.
 - AI research sends the vendor, product, plan and intended use to whichever AI you choose.
 - Submitting sends the assessment only to the destination in your settings.
+- Cloud scans talk only to the provider you sign in to (Microsoft, Google or AWS) and keep their results on your computer.
 - The app only reads or writes files you choose in a save/open window: the window and the file access both happen in the app's Rust side, so a page can't name a path itself. Exported files are the only thing it opens afterwards.
 - At launch, the app downloads your org config: the public defaults from GitHub unless you've set your own URL or turned it off in Settings. No telemetry.
 
@@ -250,6 +266,8 @@ npx tauri build --bundles deb,appimage   # Linux packages → src-tauri/target/r
 | `src/pdf.ts` | The PDF report |
 | `src/report.ts` | SharePoint fields, webhook payload, Excel layout |
 | `src/main.ts` | The UI |
+| `src/posture.ts`, `src-tauri/src/posture/` | Cloud risk assessment: scan page and report (TS), scan engine, sign-in, checks and PDF (Rust) |
+| `posture/` | Cloud scan docs, sample data used by tests, the generated list of requests |
 | `src-tauri/src/claude.rs` | Runs Claude Code headlessly and streams progress |
 | `src-tauri/src/submit.rs` | Webhook and Microsoft Graph |
 | `Casks/assessit.rb` | Homebrew cask (this repo is also the tap) |

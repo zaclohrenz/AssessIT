@@ -10,6 +10,10 @@ import { extractUrls, linkLabel } from "./links";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { percent, releaseUrl, SCORING_DOC_URL, type UpdateState } from "./update";
+import awsLogo from "./assets/logos/aws.svg";
+import azureLogo from "./assets/logos/azure.svg";
+import gcpLogo from "./assets/logos/gcp.svg";
+import { cloudReport, CIS_URL, CLOUD_LABEL, COVERAGE_NOTE, fmtRun, pushLog, postureLinks, PRIORITY_MEANING, PRIORITY_NOTE, priorityLabel, priorityTone, SCAN_BUTTONS, type FindingRow, type PostureData, type ScanButton } from "./posture";
 import { aiAnswerCount, navStatus, sectionStatus, type Bubble, type BubbleKind } from "./status";
 import { manualPrompt, mergeResearch, parseManualResponse, researchPrompt, researchSchema, type ResearchOutput } from "./research";
 import {
@@ -43,7 +47,7 @@ import {
   type VulnKey,
 } from "./ssvc";
 
-type Tab = "request" | "questions" | "report" | "settings" | "scoring" | "vuln";
+type Tab = "request" | "questions" | "report" | "settings" | "scoring" | "vuln" | "posture" | "cloud-report";
 type Filter = "all" | "review" | "unanswered";
 
 interface ClaudeStatus { path: string | null; version: string | null; logged_in: boolean; account: string | null; error: string | null }
@@ -107,6 +111,8 @@ const S = {
   device: null as DeviceCode | null,
   submitting: false,
   vuln: loadVuln(),
+  /** Cloud posture is read fresh from the database each time it is opened; nothing is stored. */
+  posture: null as null | PostureData,
   /** The scoring editor's working copy. Nothing is saved until the person saves it. */
   sc: null as null | { draft: Policy; reason: string; tab: ScTab },
   /** Last bubble state per nav item, so a change can "pop". */
@@ -193,9 +199,9 @@ function render() {
       <div class="brand">${LOGO}AssessIT</div>
       <div class="title" id="doc-title"></div>
       <span id="score-pill"></span>
-      <button class="btn small" data-action="new">New</button>
+      <span id="file-actions"><button class="btn small" data-action="new">New</button>
       <button class="btn small" data-action="open">Open…</button>
-      <button class="btn small" data-action="save">Save…</button>
+      <button class="btn small" data-action="save">Save…</button></span>
     </header>
     <nav id="nav"></nav>
     <main><div class="page" id="page"></div></main>
@@ -213,23 +219,62 @@ function bubble(key: string, kind: BubbleKind, text: string): string {
   return `<span class="bubble ${kind}${pop}">${esc(text)}</span>`;
 }
 
+/** Which sidebar group is open. Moving to a page in another group opens that group. */
+type NavGroup = "software" | "cloud" | "vuln";
+let navOpen: NavGroup | null = "software";
+let navMenu = false;
+const GROUP_OF: Partial<Record<Tab, NavGroup>> = {
+  request: "software", questions: "software", report: "software",
+  posture: "cloud", "cloud-report": "cloud", vuln: "vuln",
+};
+const GROUP_FIRST: Record<NavGroup, Tab> = { software: "request", cloud: "posture", vuln: "vuln" };
+const ICON = (d: string) =>
+  `<svg class="nicon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const NAV_ICONS: Record<NavGroup, string> = {
+  software: ICON('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'),
+  cloud: ICON('<path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9.5 4.25 4.25 0 0 1 17.5 18z"/>'),
+  vuln: ICON('<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M12 8v5M12 16v.01"/>'),
+};
+
 function renderNav() {
+  const here = GROUP_OF[S.tab];
+  if (here && here !== navOpen && lastNavTab !== S.tab) navOpen = here;
+  lastNavTab = S.tab;
   const st = navStatus(policy(), S.a, S.settings.submit);
   const item = (t: Tab, label: string, b: Bubble) =>
-    `<button class="${S.tab === t || (t === "settings" && S.tab === "scoring") ? "active" : ""}" data-tab="${t}"><span>${label}</span>${bubble(t, ...b)}</button>`;
+    `<button class="${S.tab === t ? "active" : ""}" data-tab="${t}"><span>${label}</span>${bubble(t, ...b)}</button>`;
   const subs = SECTIONS.filter((sec) => policy().factors.some((f) => f.section === sec && f.enabled))
     .map((sec) => `<button class="sub" data-section="${sec}"><span>${SECTION_LABEL[sec]}</span>${bubble(`sec-${sec}`, ...sectionStatus(policy(), S.a, sec))}</button>`)
     .join("");
+  const cloud = cloudNavStatus();
+  const group = (g: NavGroup, label: string, kids: string, badge = "") => {
+    const open = navOpen === g;
+    return `<button class="navhead${here === g ? " here" : ""}" data-navgroup="${g}" aria-expanded="${open}">
+        ${NAV_ICONS[g]}<span class="nlabel">${label}</span>${badge}<span class="chev${open ? " open" : ""}">›</span></button>` +
+      (open && kids ? `<div class="navkids">${kids}</div>` : "");
+  };
+  const update = S.update.kind === "available" ? `<span class="udot" title="An update is available"></span>` : "";
   $("#nav")!.innerHTML =
-    item("request", "1. Request", st.request) +
-    item("questions", "2. Questionnaire", st.questions) +
-    `<div class="subs">${subs}</div>` +
-    item("report", "3. Report", st.report) +
-    item("settings", "Settings", st.settings) +
-    `<div class="navsep">Tools</div>` +
-    item("vuln", "Vulnerability triage", vulnBubble()) +
-    `<div class="spacer"></div><div class="foot">${esc(policy().name)} v${esc(policy().version)}<br>${esc(configLabel())}
-      <div class="verrow"><button class="verlink" data-url="${releaseUrl(APP_VERSION)}" title="Release notes for v${APP_VERSION} on GitHub">v${APP_VERSION} ↗</button>${updateBadge()}</div></div>`;
+    group("software", "Software risk", item("request", "1. Request", st.request) + item("questions", "2. Questionnaire", st.questions) + `<div class="subs">${subs}</div>` + item("report", "3. Report", st.report)) +
+    group("cloud", "Cloud risk", item("posture", "1. Scan", cloud.scan) + item("cloud-report", "2. Report", cloud.report)) +
+    group("vuln", "Vulnerability risk", item("vuln", "Triage", vulnBubble())) +
+    `<div class="spacer"></div>
+    ${navMenu ? `<div class="navmenu" role="menu">
+      <button data-tab="settings" role="menuitem"><span>Settings</span>${bubble("settings", ...st.settings)}</button>
+      <div class="foot">${esc(policy().name)} v${esc(policy().version)}<br>${esc(configLabel())}
+        <div class="verrow"><button class="verlink" data-url="${releaseUrl(APP_VERSION)}" title="Release notes for v${APP_VERSION} on GitHub">v${APP_VERSION} ↗</button>${updateBadge()}</div></div>
+    </div>` : ""}
+    <button class="burger${S.tab === "settings" || S.tab === "scoring" ? " active" : ""}" data-navmenu="1" aria-label="Settings and version" aria-expanded="${navMenu}">
+      <span class="bars">☰</span><span class="muted">v${APP_VERSION}</span>${update}</button>`;
+}
+let lastNavTab: Tab | null = null;
+
+function cloudNavStatus(): { scan: Bubble; report: Bubble } {
+  const scan: Bubble = PS.running ? ["review", "RUNNING"] : S.posture ? ["ok", "DONE"] : ["opt", "READY"];
+  if (!S.posture) return { scan, report: ["opt", "NO DATA"] };
+  const r = cloudReport(S.posture);
+  if (r.incomplete) return { scan, report: ["warm", "INCOMPLETE"] };
+  return { scan, report: [r.p1 ? "hot" : r.p2 || r.nr ? "warm" : "ok", r.total ? String(r.total) : "CLEAR"] };
 }
 
 /** The dot next to the version: green = latest, yellow = newer release (click to install), grey = couldn't check. */
@@ -402,14 +447,49 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") hideInfo();
 });
 
+const SOFTWARE_TABS: Tab[] = ["request", "questions", "report"];
+const CLOUD_TABS: Tab[] = ["posture", "cloud-report"];
+
+/** The pill at the top says where you are: the assessment's status, the SSVC decision, or the scan's headline. */
 function refreshHeader() {
-  const r = result();
-  const d = S.a.details;
-  $("#doc-title")!.textContent = [d.product, d.vendor].filter(Boolean).join(" · ") || "New assessment";
-  const tone = decisionTone(r.finalDecision);
-  // The app shows a percentage of the approval limit, never raw points; the numbers are one hover away.
-  const score = r.finalDecision === "Incomplete" ? `${r.requiredUnanswered.length} required left` : r.meter ? `${r.meter.percent}%` : r.band.name;
-  $("#score-pill")!.innerHTML = `<span class="pill ${tone}">${esc(r.finalDecision)} <span style="font-weight:400">${esc(score)}${r.meter ? " of limit" : ""}</span></span>${infoButton()}`;
+  const pill = $("#score-pill")!;
+  const title = $("#doc-title")!;
+  // New, Open and Save work on the software assessment only, so they show only inside it.
+  $("#file-actions")!.hidden = !SOFTWARE_TABS.includes(S.tab);
+  if (SOFTWARE_TABS.includes(S.tab)) {
+    const r = result();
+    const d = S.a.details;
+    title.textContent = [d.product, d.vendor].filter(Boolean).join(" · ") || "New assessment";
+    const tone = decisionTone(r.finalDecision);
+    // The app shows a percentage of the approval limit, never raw points; the numbers are one hover away.
+    const score = r.finalDecision === "Incomplete" ? `${r.requiredUnanswered.length} required left` : r.meter ? `${r.meter.percent}%` : r.band.name;
+    pill.innerHTML = `<span class="pill ${tone}">${esc(r.finalDecision)} <span style="font-weight:400">${esc(score)}${r.meter ? " of limit" : ""}</span></span>${infoButton()}`;
+  } else if (S.tab === "vuln") {
+    title.textContent = S.vuln.cve ? `Vulnerability triage · ${S.vuln.cve.id}` : "Vulnerability triage";
+    const settled = decisionProgress(S.vuln.answers).settled;
+    if (settled) {
+      const t = DECISION_MEANING[settled].tone;
+      pill.innerHTML = `<span class="pill ${t === "info" ? "muted" : t}">${esc(settled.toUpperCase())} <span style="font-weight:400">${esc(DECISION_MEANING[settled].summary)}</span></span>`;
+    } else {
+      const left = VULN_QUESTIONS.filter((q) => !S.vuln.answers[q.key]).length;
+      pill.innerHTML = `<span class="pill muted">${left < VULN_QUESTIONS.length ? `${left} question${left === 1 ? "" : "s"} left` : "Look up a CVE"}</span>`;
+    }
+  } else if (CLOUD_TABS.includes(S.tab)) {
+    title.textContent = "Cloud risk assessment";
+    if (PS.running) {
+      pill.innerHTML = `<span class="pill muted">Scanning…</span>`;
+    } else if (S.posture) {
+      const r = cloudReport(S.posture);
+      const label = r.incomplete ? "Incomplete" : r.p1 ? "Action needed" : r.p2 || r.nr ? "Review" : "Clear";
+      const counts = r.incomplete ? `${r.errors.length} read${r.errors.length === 1 ? "" : "s"} failed` : `${r.p1} Level 1 · ${r.p2} Level 2${r.nr ? ` · ${r.nr} not rated` : ""}`;
+      pill.innerHTML = `<span class="pill ${r.tone}">${label} <span style="font-weight:400">${counts}${r.sample ? " · sample data" : ""}</span></span>`;
+    } else {
+      pill.innerHTML = `<span class="pill muted">No scan yet</span>`;
+    }
+  } else {
+    title.textContent = "Settings";
+    pill.innerHTML = "";
+  }
   if (pinnedInfo && !pinnedInfo.isConnected) hideInfo();
 }
 
@@ -424,9 +504,12 @@ function renderPage() {
   if (S.tab === "settings") page.innerHTML = settingsPage();
   if (S.tab === "scoring") page.innerHTML = scoringPage();
   if (S.tab === "vuln") page.innerHTML = vulnPage();
+  if (S.tab === "posture") page.innerHTML = posturePage();
+  if (S.tab === "cloud-report") page.innerHTML = cloudReportPage();
   // Re-rendering the same tab (status changes, filters) keeps the reader's place.
   if (renderedTab !== S.tab) $("main")!.scrollTop = 0;
   renderedTab = S.tab;
+  refreshHeader();
 }
 
 /** Called after any answer change: update everything derived without touching inputs being typed in. */
@@ -473,7 +556,8 @@ function requestPage(): string {
     return `<label class="f ${wide ? "full" : ""}${empty ? " missing" : ""}" ${req ? `data-required="${k}"` : ""}><span>${label}${req ? ' <span class="req-mark" title="Required">*</span>' : ""}</span>${input}${hint ? `<small>${esc(hint)}</small>` : ""}</label>`;
   }).join("");
   return `
-    <div><h1>What's being requested?</h1><p class="lede">Fill in the request, then let Claude research the vendor and pre-fill the questionnaire. You can change anything it finds.</p></div>
+    <div><h1>What's being requested?</h1><p class="lede">Fill in the request, then let Claude research the vendor and pre-fill the questionnaire. You can change anything it finds.</p>
+      <p class="muted" style="margin:4px 0 0">Organization details in messages and reports come from <button class="ref" data-tab="settings">Settings</button>.</p></div>
     <div class="card"><div class="grid2">${fields}</div></div>
     <div class="card" id="research-card">${researchCard()}</div>
     <div class="card"><label class="f">Resources consulted<textarea data-detail="resources" rows="3">${esc(d.resources)}</textarea><small>Trust center, DPA, SOC 2 report, rating tool, news searches… Claude fills this in if blank.</small></label></div>
@@ -954,6 +1038,9 @@ function settingsPage(): string {
       ${sub.method === "webhook" ? `<div style="margin-top:10px">${field("submit.webhookUrl", "Webhook URL", sub.webhookUrl, "Treat this URL like a password if the flow allows anonymous calls.", "url")}<div class="row" style="margin-top:8px"><button class="btn small" data-action="webhook-test">Send test</button></div></div>` : ""}
       ${graph}
     </div>
+    ${PS.workspace ? `<div class="card"><h2>Google Workspace sign-in client</h2>
+      <p class="muted" style="margin-top:0">A client you added for the Google Cloud scan (…${esc(PS.workspace)}). It is kept on this computer only.</p>
+      <div class="row"><button class="btn small" data-action="ws-remove">Remove it</button></div></div>` : ""}
     <div class="card"><h2>Share these settings</h2><p class="muted" style="margin-top:0">Export everything on this page as an org config file. Host it anywhere HTTPS (SharePoint, an intranet, a GitHub repo), then point everyone's AssessIT at it. See “Rolling it out” in the README.</p>
       <div class="row"><button class="btn small" data-action="config-export">Export org config…</button><button class="btn small" data-action="config-import">Import a config file…</button></div></div>`;
 }
@@ -1307,6 +1394,260 @@ function refreshConfigViews() {
   if (S.tab === "questions" || S.tab === "report") renderPage();
 }
 
+// ---------------- Cloud posture ----------------
+// Runs the scripts bundled in this repo's posture/ folder (the scripts do the sign-in and the cloud
+// requests), then reads their posture.db read-only. AssessIT itself makes no network call here.
+
+const SCAN_LOGOS: Record<ScanButton["logo"], string> = { aws: awsLogo, gcp: gcpLogo, azure: azureLogo };
+const PS = {
+  running: null as null | { provider: string; sample: boolean },
+  log: [] as string[],
+  error: "",
+  /** Report filters: what is switched OFF. Empty means everything is shown. */
+  cloudsOff: [] as string[],
+  levelsOff: [] as string[],
+  /** Which filter menu is open, so it stays open while the page redraws. */
+  menu: "",
+  /** The Google Workspace setup window, and the client added (the end of its ID), if any. */
+  /** The Google Workspace window: "add" from its own button, "scan" when the Google scan button asks first. */
+  wizard: "" as "" | "add" | "scan",
+  workspace: null as string | null,
+  /** Number of the Google Cloud project that owns the added client, for the "turn on the APIs" link. */
+  wsProject: null as string | null,
+};
+
+/** Returns whether the scan finished. Progress lines arrive separately, as "posture-log" events. */
+async function postureRun(provider: string, sample: boolean, keepLog = false, showReport = true): Promise<boolean> {
+  if (PS.running) return false;
+  PS.running = { provider, sample };
+  if (!keepLog) PS.log = [];
+  PS.error = "";
+  renderPage();
+  let ok = false;
+  try {
+    S.posture = await invoke<PostureData>("posture_run", { provider, sample });
+    ok = true;
+  } catch (err) {
+    // Cancelling is the person's own choice, not a failure: say so in the log, not in a red banner.
+    if (errText(err).trim() === "Cancelled.") PS.log = pushLog(PS.log, "Cancelled.");
+    else PS.error = errText(err);
+  }
+  PS.running = null;
+  if (ok) warmPdf();
+  // A finished scan goes straight to its report.
+  if (ok && showReport) S.tab = "cloud-report";
+  renderNav();
+  renderPage();
+  return ok;
+}
+
+/** All three providers' sample files, one after another; stops at the first problem. */
+async function postureSample() {
+  PS.log = [];
+  for (const [i, b] of SCAN_BUTTONS.entries()) if (!(await postureRun(b.id, true, true, i === SCAN_BUTTONS.length - 1))) return;
+}
+
+listen<string>("posture-log", (e) => {
+  PS.log = pushLog(PS.log, e.payload);
+  const el = document.getElementById("scanlog");
+  if (!el) return renderPage();
+  el.textContent = PS.log.join("\n");
+  el.scrollTop = el.scrollHeight;
+});
+
+function posturePage(): string {
+  const links = postureLinks(APP_VERSION);
+  const busy = !!PS.running;
+  const buttons = SCAN_BUTTONS.map(
+    (b) => `<button class="scanbtn" data-action="posture-run" data-provider="${b.id}" ${busy ? "disabled" : ""} title="${esc(b.how)}">
+      <span class="logo"><img src="${SCAN_LOGOS[b.logo]}" alt="" width="40" height="40"></span>
+      <span class="what"><b>${esc(b.label)}</b><small>${esc(b.covers)}</small><small class="how">${esc(b.how)}</small></span></button>`
+  ).join("");
+  const intro = `<div class="card"><h2>What this does</h2>
+    <p>Checks your cloud accounts for well-known risks (open admin ports, public storage, key vault settings, accounts without multi-factor sign-in, missing Conditional Access policies) and shows what it found, mapped to the <button class="ref" data-url="${CIS_URL}" title="The Center for Internet Security publishes free, widely used secure-configuration checklists for each cloud">CIS benchmarks ↗</button>: free, widely used secure-setup checklists published by the nonprofit Center for Internet Security.</p>
+    <ul class="plain">
+      <li><b>It only reads.</b> Every request is a read, checked against a fixed list before it is sent. Anything not on the list stops the run. <b>Don't take our word for it:</b> <button class="ref" data-url="${links.commands}">read every request it can send ↗</button> and check the source code yourself.</li>
+      <li><b>It stays on your computer.</b> Results are saved on this machine. Nothing is sent to AssessIT, GitHub or anyone else.</li>
+      <li><b>No cloud command-line tools.</b> The scans are built into AssessIT and call each provider's web API directly. It never runs <code>gcloud</code>, <code>az</code> or <code>aws</code>, and needs nothing else installed.</li>
+      <li><b>You can check.</b> The list below shows each request as it happens, and each finding links to the line of code behind it.</li>
+    </ul>
+    <div class="refs"><button class="ref" data-url="${links.commands}">Every request it can send, in plain language ↗</button>
+      <button class="ref" data-url="${links.source}">Source code for v${APP_VERSION} ↗</button></div>
+    <p class="muted" style="margin:8px 0 0;font-size:12px">Sign-in, if any, happens in your browser with the provider, not in AssessIT. When a scan finishes you land on its report.</p></div>`;
+  const run = `<div class="card"><div class="section-head"><h2>Run a scan</h2>
+      <button class="btn small" data-action="posture-sample" ${busy ? "disabled" : ""} title="Runs the same code on made-up data. Nothing is contacted and no sign-in is needed.">Try with sample data</button></div>
+    <div class="scanbtns">${buttons}</div>
+    <p class="muted" style="margin:8px 0 0;font-size:12px">AWS, Google Cloud and Microsoft Azure are trademarks of their owners. AssessIT is not affiliated with or endorsed by them.</p>
+    ${postureActivity()}</div>`;
+  const last = S.posture
+    ? `<div class="row"><button class="btn" data-tab="cloud-report">View the latest report →</button></div>`
+    : "";
+  return `<div class="section-head"><div><h1>Cloud scan</h1></div></div>${intro}${run}${last}${PS.wizard ? workspaceWizard(PS.wizard) : ""}`;
+}
+
+const WS_QUICK = "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true";
+// One page that switches on every API the scan reads, billed to the project that owns the client.
+const wsEnableUrl = (project: string) =>
+  `https://console.cloud.google.com/flows/enableapi?apiid=admin.googleapis.com,cloudresourcemanager.googleapis.com,iam.googleapis.com,storage.googleapis.com&project=${encodeURIComponent(project)}`;
+const WS_CLIENTS = "https://console.cloud.google.com/auth/clients/create";
+
+function workspaceWizard(mode: "add" | "scan"): string {
+  // Console links go through Google's account chooser, so the browser asks which account to use instead of
+  // opening as whichever one (often a personal Gmail) is signed in first.
+  const chooser = (url: string) => `https://accounts.google.com/AccountChooser?continue=${encodeURIComponent(url)}`;
+  const open = (url: string, label: string) => `<button class="btn small" data-url="${esc(chooser(url))}">${label} ↗</button>`;
+  const copy = (text: string) => `<button class="ref" data-copy="${esc(text)}" title="Copy">Copy “${esc(text)}”</button>`;
+  return `<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" style="max-width:640px">
+    <h2>${mode === "scan" ? "Set up Google sign-in" : "Google sign-in client"}</h2>
+    <p class="muted" style="margin-top:0">AssessIT has no Google sign-in built in. Create one in your own Google Cloud account, once. It also lets the scan check Workspace admins and 2-step verification. Each link first asks which Google account to use: pick your Workspace admin account, not a personal one. Three steps:</p>
+    <ol class="plain" style="padding-left:18px">
+      <li style="margin-bottom:10px"><b>Create the client.</b> ${open(WS_QUICK, "Open Google's quick setup")}<br>
+        <span class="muted">Pick your project, click <b>Create Client</b>, then <b>Download JSON</b>.</span></li>
+      <li style="margin-bottom:10px"><b>Give AssessIT the file.</b> <button class="btn small go" data-action="ws-file">Choose the downloaded file…</button><br>
+        <span class="muted">It stays on this computer and is only used to sign you in. You can remove it here any time.</span></li>
+      <li style="margin-bottom:10px"><b>Turn on the APIs the scan reads.</b> ${PS.wsProject ? open(wsEnableUrl(PS.wsProject), "Open the API page for your project") : `<span class="muted">(appears after step 2)</span>`}<br>
+        <span class="muted">Click <b>Enable</b>. This is the Admin SDK plus the Google Cloud APIs the scan uses (resource manager, IAM and storage), turned on in the project that owns your client.</span></li>
+    </ol>
+    <details style="margin:8px 0"><summary class="muted">The quick setup page didn't work?</summary>
+      <p class="muted">Create the client by hand: ${open(WS_CLIENTS, "Open the Clients page")} If it doesn't open the right page, go to <b>Google Auth Platform → Clients → Create client</b>. Choose <b>Desktop app</b> and name it ${copy("AssessIT")}. If asked to set up a consent screen, choose <b>Internal</b>, use the name ${copy("AssessIT")} and your own email. Then click <b>Create</b> and <b>Download JSON</b>.</p></details>
+    <p class="muted" style="font-size:12px">If Google later says the app is blocked, a Workspace admin can allow it under Admin console → Security → Access and data control → API controls.</p>
+    <div class="row" style="justify-content:flex-end;gap:8px">${
+      mode === "scan"
+        ? `<button class="btn" data-action="ws-close">Cancel</button>${
+            PS.workspace ? `<button class="btn go" data-action="ws-scan">Run the Google scan</button>` : ""
+          }`
+        : `<button class="btn" data-action="ws-close">Close</button>`
+    }</div></div></div>`;
+}
+
+/** The live request list while a scan runs, and the error afterwards if it failed. */
+function postureActivity(): string {
+  if (!PS.running && !PS.log.length && !PS.error) return "";
+  const head = PS.running
+    ? `<div class="row"><span class="muted">${PS.running.sample ? "Reading sample files…" : "Running. Every request it sends is listed here."}</span><button class="btn small" data-action="posture-cancel">Cancel</button></div>`
+    : "";
+  const err = PS.error ? `<div class="banner bad" role="alert">${esc(PS.error)}</div>` : "";
+  return `${head}${err}${PS.log.length ? `<pre class="scanlog" id="scanlog">${PS.log.map(esc).join("\n")}</pre>` : ""}`;
+}
+
+// ---------------- Cloud report ----------------
+
+function cloudReportPage(): string {
+  const d = S.posture;
+  if (!d) {
+    return `<div class="section-head"><div><h1>Cloud risk report</h1></div></div>
+      <div class="card"><p class="muted" style="margin-top:0">No results yet. Run a scan and the report appears here.</p>
+      <div class="row"><button class="btn primary" data-tab="posture">Go to Scan →</button></div></div>`;
+  }
+  const r = cloudReport(d);
+  const tile = (k: string, v: string, sub: string, cls = "") => `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const runs = r.runs.map((x) => `${esc(x.label)} · ${esc(fmtRun(x.when))} · ${x.mode === "fixtures" ? "sample data" : "live"} · release ${esc(x.commit)}`).join("<br>");
+  const cloudName = (id: string) => CLOUD_LABEL[id] ?? id;
+  const clouds = [...new Set(r.findings.map((f) => f.provider))].sort((x, y) => cloudName(x).localeCompare(cloudName(y)));
+  const levels = ["P1", "P2", "NR"].filter((l) => r.findings.some((f) => f.priority === l));
+  const levelOf = (p: string) => (p === "P1" || p === "P2" ? p : "NR");
+  const keep = <T extends { provider: string; priority: string }>(rows: T[]) =>
+    rows.filter((x) => !PS.cloudsOff.includes(x.provider) && !PS.levelsOff.includes(levelOf(x.priority)));
+  const shownFindings = keep(r.findings);
+  const shownContributors = keep(r.contributors);
+  const menu = (id: string, label: string, off: string[], options: [string, string, number][]) => {
+    const on = options.filter(([v]) => !off.includes(v)).length;
+    const summary = on === options.length ? "All" : on === 0 ? "None" : `${on} of ${options.length}`;
+    return `<details class="dd" data-dd="${id}" ${PS.menu === id ? "open" : ""}><summary>${label}: <b>${summary}</b></summary>
+      <div class="ddlist">${options.map(([v, text, n]) => `<label><input type="checkbox" data-fbox="${id}" value="${esc(v)}" ${off.includes(v) ? "" : "checked"}> ${esc(text)} <span class="muted">${n}</span></label>`).join("")}</div></details>`;
+  };
+  const filters = clouds.length + levels.length > 2
+    ? `<div class="filters"><span class="muted">${shownFindings.length} of ${r.findings.length} findings</span>
+        ${menu("cloud", "Cloud", PS.cloudsOff, clouds.map((c) => [c, cloudName(c), r.findings.filter((f) => f.provider === c).length]))}
+        ${menu("level", "Severity", PS.levelsOff, levels.map((l) => [l, l === "NR" ? "Not rated" : l === "P1" ? "Level 1" : "Level 2", r.findings.filter((f) => levelOf(f.priority) === l).length]))}</div>`
+    : "";
+  const contributors = shownContributors.length
+    ? `<table><tr><th>Rating</th><th>Cloud</th><th>Check</th><th>Affected</th><th>Share of findings</th><th>Where</th></tr>${shownContributors
+        .map((c) => `<tr class="pri-${c.priority}"><td>${priPill(c.priority)}</td><td>${esc(cloudName(c.provider))}</td><td>${esc(c.title)}<br><span class="muted">${esc(c.check_id)}</span></td><td class="num">${c.count}</td>
+          <td class="num"><span class="share" style="--w:${c.share.toFixed(0)}%"></span>${c.share.toFixed(0)}%</td><td class="muted">${esc(c.resources.slice(0, 3).join(", "))}${c.resources.length > 3 ? ` and ${c.resources.length - 3} more` : ""}</td></tr>`)
+        .join("")}</table>`
+    : `<p class="muted">No checks failed.</p>`;
+  const perProvider = r.providers.filter((p) => p.p1.length || p.p2.length || p.nr.length).map((p) => `${esc(p.label)}: ${p.p1.length} Level 1 · ${p.p2.length} Level 2${p.nr.length ? ` · ${p.nr.length} not rated` : ""}`).join("  |  ");
+  const incomplete = r.incomplete
+    ? `<div class="banner bad" role="alert" style="margin-bottom:12px"><div class="d">This scan did not read everything</div>
+        <div>Findings below may be missing, and an empty result does not mean clean. Sign in with an account that can read everything, then run it again.</div>
+        <ul class="plain">${r.errors.map((e) => `<li><b>${esc(e.label)}</b>: ${esc(e.message)}</li>`).join("")}</ul></div>`
+    : "";
+  const cov = r.coverage.length
+    ? `<table><tr><th>Framework</th><th>Version</th><th>Controls checked</th></tr>${r.coverage.map((c) => `<tr><td>${esc(c.framework)}</td><td>${esc(c.version)}</td><td class="num">${c.checked}</td></tr>`).join("")}</table>`
+    : `<p class="muted">The latest scans refer to no controls.</p>`;
+  return `<div class="section-head"><div><h1>Cloud risk report</h1><p class="lede">${esc(r.runs.map((x) => x.label).join(", "))} · scan run ${esc(fmtRun(r.latest_run))} · AssessIT v${esc(APP_VERSION)}</p></div>
+      <button class="btn go" data-action="posture-pdf"${PDF.busy ? " disabled" : ""}>${PDF.busy ? `<span class="spinner"></span> ` : ""}${PDF.busy === "save" ? "Saving…" : PDF.busy ? "Preparing PDF…" : "Download as PDF"}</button></div>
+    ${r.sample ? `<div class="banner warn" style="margin-bottom:12px"><b>Sample data.</b> This report was made from sample files, not from your accounts.</div>` : ""}
+    ${incomplete}
+    <div class="banner ${r.tone}"><div class="d">${esc(r.headline)}</div><div>${perProvider}</div></div>
+    <div class="tiles">
+      ${tile("Level 1", String(r.p1), esc(PRIORITY_MEANING.P1), r.p1 ? "z-red" : "z-green")}
+      ${tile("Level 2", String(r.p2), esc(PRIORITY_MEANING.P2), r.p2 ? "z-yellow" : "z-green")}
+      ${tile("Not rated", String(r.nr), esc(PRIORITY_MEANING.NR), r.nr ? "z-yellow" : "z-green")}
+    </div>
+    <div class="card"><div class="cardhead"><h2>Biggest contributors</h2>${filters}</div>${contributors}<p class="muted">${esc(PRIORITY_NOTE)}</p></div>
+    <div class="card"><h2>Findings, highest first</h2>${shownFindings.length ? postureTable(shownFindings) : `<p class="muted">No open findings.</p>`}</div>
+    <div class="card"><h2>Controls these checks refer to</h2>${cov}<p class="muted">${esc(COVERAGE_NOTE)}</p></div>
+    <div class="card muted" style="font-size:12px"><b>Scans in this report</b><br>${runs}</div>
+    <div class="row"><button class="btn" data-tab="posture">Run another scan</button></div>`;
+}
+
+const priPill = (p: string) => `<span class="pill ${priorityTone(p)}" title="${esc(PRIORITY_MEANING[p] ?? PRIORITY_MEANING.NR)}">${esc(priorityLabel(p))}</span>`;
+
+function postureTable(rows: FindingRow[]): string {
+  return `<table class="findings"><tr><th>Rating</th><th>Cloud</th><th>Finding</th><th>Resource</th><th>Controls</th></tr>${rows
+    .map(
+      (f) => `<tr class="pri-${esc(f.priority)}"><td>${priPill(f.priority)}</td>
+        <td>${esc(CLOUD_LABEL[f.provider] ?? f.provider)}</td>
+        <td>${esc(f.title)}<br><span class="muted">${esc(f.check_id)}</span>
+          <p>${esc(f.evidence ?? "")}</p>
+          <p class="muted">Checked with: <code>${esc(f.command ?? "")}</code></p>
+          ${f.fix_url?.startsWith("https://") ? `<button class="ref" data-url="${esc(f.fix_url)}">How to fix it ↗</button>` : ""}</td>
+        <td>${esc(f.resource ?? "")}</td>
+        <td>${f.controls.length ? f.controls.map((c) => `<div>${esc(c)}</div>`).join("") : `<span class="muted">none mapped</span>`}</td></tr>`
+    )
+    .join("")}</table>`;
+}
+
+// The PDF is written in Rust from the same report the page shows. It takes a few seconds on a big
+// scan, so it is made in the background as soon as a scan finishes and kept until the next one.
+const PDF: { key: string; job: Promise<string> | null; busy: "" | "prepare" | "save" } = { key: "", job: null, busy: "" };
+
+function warmPdf() {
+  if (!S.posture) return;
+  const report = cloudReport(S.posture);
+  const key = `${report.sample}|${report.latest_run}|${report.findings.length}`;
+  if (PDF.key === key && PDF.job) return PDF.job;
+  PDF.key = key;
+  const job = invoke<string>("posture_pdf", { sample: report.sample });
+  PDF.job = job;
+  job.catch(() => {
+    if (PDF.job === job) PDF.job = null; // let the button try again
+  });
+  return job;
+}
+
+async function posturePdf() {
+  if (!S.posture || PDF.busy) return;
+  const report = cloudReport(S.posture);
+  try {
+    const job = warmPdf()!;
+    PDF.busy = "prepare";
+    renderPage();
+    const base64 = await job;
+    PDF.busy = "save";
+    renderPage();
+    const day = (report.latest_run || new Date().toISOString()).slice(0, 10);
+    await invoke("save_binary_file", { defaultName: `cloud-risk-report-${day}.pdf`, filter: fileKind("PDF", "pdf"), base64, openAfter: true });
+  } catch (err) {
+    toast(`Couldn't make the PDF: ${errText(err)}`, 6000);
+  } finally {
+    PDF.busy = "";
+    renderPage();
+  }
+}
+
 // ---------------- Vulnerability triage (SSVC) ----------------
 
 function vulnBubble(): Bubble {
@@ -1362,6 +1703,8 @@ function vulnBody(): string {
         <div class="refs" style="margin-top:8px"><button class="ref" data-url="https://www.cve.org/CVERecord?id=${esc(V.cve.id)}">CVE record</button><button class="ref" data-url="https://nvd.nist.gov/vuln/detail/${esc(V.cve.id)}">NVD</button>${V.kev ? `<button class="ref" data-url="https://www.cisa.gov/known-exploited-vulnerabilities-catalog?field_cve=${esc(V.cve.id)}">KEV entry</button>` : ""}</div></div>`
     : "";
 
+  const settledDecision = d ?? decisionProgress(x).settled;
+  const decisionTone: Tone = settledDecision ? DECISION_MEANING[settledDecision].tone : "muted";
   const decisionCard = resultBanner({
     title: "CISA SSVC decision",
     done: d,
@@ -1376,7 +1719,9 @@ function vulnBody(): string {
     done: tl,
     progress: timelineProgress(x),
     keys: TIMELINE_KEYS,
-    meaning: (r) => ({ label: TIMELINE_MEANING[r].label, summary: "", detail: TIMELINE_MEANING[r].detail, tone: TIMELINE_MEANING[r].tone }),
+    // The colour follows the SSVC decision, so the two boxes never disagree (Track stays green even when the
+// timeline text is urgent). Until the decision is known the timeline box stays neutral.
+    meaning: (r) => ({ label: TIMELINE_MEANING[r].label, summary: "", detail: TIMELINE_MEANING[r].detail, tone: decisionTone }),
     footer: `<div style="margin-top:8px;font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="opacity:.85">Based on CISA's patching schedule for U.S. federal civilian agencies. It doesn't bind private organizations, but it's a useful benchmark for how fast to fix. The clock starts when CISA adds it to KEV or you find it on an asset, and it shortens or lengthens as facts change (for example, taking it off the internet).</span><button class="ref" data-url="${BOD_URL}">BOD 26-04 patching schedule (Appendix A, Table 1) ↗</button></div>`,
     missing: missing("timeline"),
   });
@@ -1397,7 +1742,7 @@ function vulnBody(): string {
 
 const BOD_URL = "https://www.cisa.gov/news-events/directives/bod-26-04-prioritizing-security-updates-based-risk";
 
-type Tone = "ok" | "info" | "warn" | "bad";
+type Tone = "ok" | "info" | "warn" | "bad" | "muted";
 
 /**
  * One result card that updates as answers come in. Finished: the result. Not finished but settled: the result
@@ -1472,6 +1817,7 @@ function refreshVuln() {
   const body = $("#vuln-body");
   if (body) body.innerHTML = vulnBody();
   renderNav();
+  refreshHeader();
 }
 
 async function vulnLookup() {
@@ -1732,6 +2078,42 @@ const actions: Record<string, () => unknown> = {
   submit,
   "export-xlsx": exportXlsx,
   "export-pdf": exportPdf,
+  "posture-sample": postureSample,
+  "posture-pdf": posturePdf,
+  "posture-cancel": () => void invoke("posture_cancel"),
+  "ws-open": () => {
+    PS.wizard = "add";
+    renderPage();
+  },
+  "ws-close": () => {
+    PS.wizard = "";
+    renderPage();
+  },
+  // "Run the Google scan" leaves the window and scans.
+  "ws-scan": () => {
+    PS.wizard = "";
+    void postureRun("google", false);
+  },
+  "ws-file": async () => {
+    const json = await invoke<string | null>("open_text_file", { filter: fileKind("Google client", "json") });
+    if (json === null) return;
+    const st = await invoke<{ client: string | null; project: string | null }>("posture_workspace_set", { json }).catch((err) => {
+      toast(errText(err), 9000);
+      return null;
+    });
+    if (!st) return;
+    PS.workspace = st.client;
+    PS.wsProject = st.project;
+    renderPage();
+    toast("Client added. One more step: turn on the APIs.", 6000);
+  },
+  "ws-remove": async () => {
+    const st = await invoke<{ client: string | null; project: string | null }>("posture_workspace_clear");
+    PS.workspace = st.client;
+    PS.wsProject = st.project;
+    renderPage();
+    toast("Removed. The client is gone from this computer.");
+  },
   "vuln-lookup": vulnLookup,
   "vuln-clear": () => {
     S.vuln = blankVuln();
@@ -1853,7 +2235,7 @@ const actions: Record<string, () => unknown> = {
 };
 
 function onClick(e: MouseEvent) {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tab],[data-action],[data-opt],[data-ignore],[data-vopt],[data-filter],[data-url],[data-section],[data-scact],[data-sctab]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-tab],[data-navgroup],[data-navmenu],[data-action],[data-opt],[data-ignore],[data-vopt],[data-filter],[data-copy],[data-url],[data-section],[data-scact],[data-sctab]");
   if (!el) return;
   const ds = el.dataset;
   if (ds.sctab || ds.scact) return scoringClick(ds);
@@ -1873,11 +2255,31 @@ function onClick(e: MouseEvent) {
     $(`#sec-${ds.section}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   } else if (ds.url) {
     openUrl(ds.url).catch((err) => toast(errText(err)));
+  } else if (ds.navgroup) {
+    const g = ds.navgroup as NavGroup;
+    if (navOpen === g) navOpen = null;
+    else {
+      navOpen = g;
+      // Opening a group you are not in takes you to its first page.
+      if (GROUP_OF[S.tab] !== g) {
+        S.tab = GROUP_FIRST[g];
+        S.filter = "all";
+        renderPage();
+      }
+    }
+    lastNavTab = S.tab;
+    renderNav();
+  } else if (ds.navmenu) {
+    navMenu = !navMenu;
+    renderNav();
   } else if (ds.tab) {
     S.tab = ds.tab as Tab;
+    navMenu = false;
     if (S.tab !== "questions") S.filter = "all";
     renderNav();
     renderPage();
+  } else if (ds.copy !== undefined) {
+    navigator.clipboard?.writeText(ds.copy).then(() => toast("Copied.", 1500), () => toast("Couldn't copy. Select the text and copy it."));
   } else if (ds.filter) {
     S.filter = ds.filter as Filter;
     renderPage();
@@ -1898,6 +2300,14 @@ function onClick(e: MouseEvent) {
     persist();
     rerenderRow(id);
     refreshDerived();
+  } else if (ds.action === "posture-run") {
+    // Google asks about Workspace first, unless a client was already added.
+    if (ds.provider === "google" && !PS.workspace) {
+      PS.wizard = "scan";
+      renderPage();
+    } else {
+      postureRun(ds.provider ?? "", false);
+    }
   } else if (ds.action) {
     Promise.resolve(actions[ds.action]?.()).catch((err) => toast(errText(err), 8000));
   }
@@ -1955,6 +2365,21 @@ document.addEventListener("input", (e) => {
 // Re-fit after anything re-renders, a panel opens, or the window width changes the line wrapping.
 new MutationObserver(autosizeAll).observe(document.body, { childList: true, subtree: true });
 document.addEventListener("toggle", autosizeAll, true);
+document.addEventListener("toggle", (e) => {
+  const el = e.target as HTMLElement;
+  const id = el instanceof HTMLDetailsElement ? el.dataset.dd : undefined;
+  if (id) PS.menu = el instanceof HTMLDetailsElement && el.open ? id : PS.menu === id ? "" : PS.menu;
+}, true);
+document.addEventListener("change", (e) => {
+  const box = e.target;
+  if (!(box instanceof HTMLInputElement) || !box.dataset.fbox) return;
+  const list = box.dataset.fbox === "cloud" ? PS.cloudsOff : PS.levelsOff;
+  const at = list.indexOf(box.value);
+  if (box.checked && at >= 0) list.splice(at, 1);
+  if (!box.checked && at < 0) list.push(box.value);
+  PS.menu = box.dataset.fbox;
+  renderPage();
+});
 window.addEventListener("resize", autosizeAll);
 document.addEventListener("change", (e) => {
   const el = e.target as HTMLElement;
@@ -1965,6 +2390,18 @@ render();
 checkClaude();
 checkForUpdate();
 loadRemoteConfig();
+// Earlier scans stay in the database, so the report is there when the app opens.
+invoke<PostureData | null>("posture_load").then((d) => {
+  if (!d || S.posture || !d.runs.length) return;
+  S.posture = d;
+  warmPdf();
+  renderNav();
+  renderPage();
+}).catch(() => {});
+invoke<{ client: string | null; project: string | null }>("posture_workspace_status").then((st) => {
+  PS.workspace = st.client;
+  PS.wsProject = st.project;
+}).catch(() => {});
 invoke<string | null>("graph_status").then((who) => {
   S.graphAccount = who;
 }).catch(() => {});
