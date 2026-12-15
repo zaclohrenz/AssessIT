@@ -35,8 +35,6 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 # The cloud risk report PDF is written here in Rust: PDF layout, and font metrics to wrap text.
 printpdf = { version = "0.7", default-features = false }
 ttf-parser = "0.25"
-# AWS browser sign-in: tokens are bound to a key we make, so each token request carries an ES256 proof (DPoP).
-p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"

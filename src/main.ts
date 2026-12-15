@@ -1038,9 +1038,15 @@ function settingsPage(): string {
       ${sub.method === "webhook" ? `<div style="margin-top:10px">${field("submit.webhookUrl", "Webhook URL", sub.webhookUrl, "Treat this URL like a password if the flow allows anonymous calls.", "url")}<div class="row" style="margin-top:8px"><button class="btn small" data-action="webhook-test">Send test</button></div></div>` : ""}
       ${graph}
     </div>
-    ${PS.workspace ? `<div class="card"><h2>Google Workspace sign-in client</h2>
-      <p class="muted" style="margin-top:0">A client you added for the Google Cloud scan (…${esc(PS.workspace)}). It is kept on this computer only.</p>
-      <div class="row"><button class="btn small" data-action="ws-remove">Remove it</button></div></div>` : ""}
+    ${PS.msApp || PS.builtin.microsoft ? `<div class="card"><h2>Microsoft sign-in app</h2>
+      <p class="muted" style="margin-top:0">${PS.msApp ? `Signing in as the Entra app you registered (…${esc(PS.msApp)}). Only its two IDs are saved, on this computer.` : "The Microsoft scan uses the sign-in this build comes with. You can register an app of your own in Entra and use that instead."}</p>
+      <div class="row">${PS.msApp ? `<button class="btn small" data-action="ms-remove">Remove it</button>` : `<button class="btn small" data-action="ms-open">Use my own app…</button>`}</div></div>` : ""}
+    ${PS.awsKey ? `<div class="card"><h2>AWS access key</h2>
+      <p class="muted" style="margin-top:0">The read-only key you added for the AWS scan (…${esc(PS.awsKey)}). It is kept in a file only you can read, on this computer.</p>
+      <div class="row"><button class="btn small" data-action="aws-remove">Remove it</button></div></div>` : ""}
+    ${PS.workspace || PS.builtin.google ? `<div class="card"><h2>Google sign-in client</h2>
+      <p class="muted" style="margin-top:0">${PS.workspace ? `Signing in with the client you added (…${esc(PS.workspace)}), which also lets the scan check Workspace admins and 2-step verification. It is kept on this computer only.` : "The Google scan uses the sign-in this build comes with. Add a client of your own to also check Workspace admins and 2-step verification."}</p>
+      <div class="row">${PS.workspace ? `<button class="btn small" data-action="ws-remove">Remove it</button>` : `<button class="btn small" data-action="ws-open">Add my own client…</button>`}</div></div>` : ""}
     <div class="card"><h2>Share these settings</h2><p class="muted" style="margin-top:0">Export everything on this page as an org config file. Host it anywhere HTTPS (SharePoint, an intranet, a GitHub repo), then point everyone's AssessIT at it. See “Rolling it out” in the README.</p>
       <div class="row"><button class="btn small" data-action="config-export">Export org config…</button><button class="btn small" data-action="config-import">Import a config file…</button></div></div>`;
 }
@@ -1414,6 +1420,15 @@ const PS = {
   workspace: null as string | null,
   /** Number of the Google Cloud project that owns the added client, for the "turn on the APIs" link. */
   wsProject: null as string | null,
+  /** The AWS setup window, the end of the saved access key ID (if any), and the policy to paste into AWS. */
+  awsWizard: false,
+  awsKey: null as string | null,
+  awsPolicy: "",
+  /** The Microsoft setup window, and the end of the saved app (client) ID, if any. */
+  msWizard: false,
+  msApp: null as string | null,
+  /** Which sign-in clients this build carries. Without one, that provider asks for the person's own first. */
+  builtin: { google: false, microsoft: false },
 };
 
 /** Returns whether the scan finished. Progress lines arrive separately, as "posture-log" events. */
@@ -1482,7 +1497,7 @@ function posturePage(): string {
   const last = S.posture
     ? `<div class="row"><button class="btn" data-tab="cloud-report">View the latest report →</button></div>`
     : "";
-  return `<div class="section-head"><div><h1>Cloud scan</h1></div></div>${intro}${run}${last}${PS.wizard ? workspaceWizard(PS.wizard) : ""}`;
+  return `<div class="section-head"><div><h1>Cloud scan</h1></div></div>${intro}${run}${last}${PS.wizard ? workspaceWizard(PS.wizard) : ""}${PS.awsWizard ? awsWizard() : ""}${PS.msWizard ? microsoftWizard() : ""}`;
 }
 
 const WS_QUICK = "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true";
@@ -1490,6 +1505,58 @@ const WS_QUICK = "https://console.cloud.google.com/auth/overview/personal?apis=w
 const wsEnableUrl = (project: string) =>
   `https://console.cloud.google.com/flows/enableapi?apiid=admin.googleapis.com,cloudresourcemanager.googleapis.com,iam.googleapis.com,storage.googleapis.com&project=${encodeURIComponent(project)}`;
 const WS_CLIENTS = "https://console.cloud.google.com/auth/clients/create";
+
+const MS_APPS = "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade/quickStartType~/null/sourceType/Microsoft_AAD_IAM";
+
+function microsoftWizard(): string {
+  const open = (url: string, label: string) => `<button class="btn small" data-url="${esc(url)}">${label} ↗</button>`;
+  const copy = (text: string) => `<button class="ref" data-copy="${esc(text)}" title="Copy">Copy “${esc(text)}”</button>`;
+  return `<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" style="max-width:640px">
+    <h2>${PS.builtin.microsoft ? "Use your own Microsoft app" : "Set up Microsoft sign-in"}</h2>
+    <p class="muted" style="margin-top:0">${PS.builtin.microsoft ? "Optional: instead of the sign-in this build comes with, " : "This build has no Microsoft sign-in built in. "}You register a small app in your own Entra tenant, once, and AssessIT signs in as it. It only ever reads. Sign in to Entra as a Global Administrator.</p>
+    <ol class="plain" style="padding-left:18px">
+      <li style="margin-bottom:10px"><b>Register the app.</b> ${open("https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade/isMSAApp~/false", "Open Register an application")}<br>
+        <span class="muted">Name it ${copy("AssessIT")}. Leave <b>Supported account types</b> on <b>Single tenant only</b>. Under Redirect URI choose <b>Public client/native (mobile &amp; desktop)</b> and enter ${copy("http://localhost")}. Click <b>Register</b>.</span></li>
+      <li style="margin-bottom:10px"><b>Allow it to sign in from this computer.</b> ${open(MS_APPS, "Open App registrations")}<br>
+        <span class="muted">Click <b>AssessIT</b> in the list, then <b>Authentication</b> in the left menu (or <b>Authentication (Preview) → Settings</b>). Turn <b>Allow public client flows</b> on and click <b>Save</b>.</span></li>
+      <li style="margin-bottom:10px"><b>Copy two IDs from the app's Overview page and paste them here.</b> ${open(MS_APPS, "Open App registrations")}<br>
+        <span class="muted">Click <b>AssessIT</b>, then <b>Overview</b>. Copy <b>Application (client) ID</b> and <b>Directory (tenant) ID</b>.</span>
+        <div class="grid2" style="margin-top:6px">
+          <label class="f">Application (client) ID<input id="ms-client" type="text" autocomplete="off" spellcheck="false" placeholder="12345678-abcd-…"></label>
+          <label class="f">Directory (tenant) ID<input id="ms-tenant" type="text" autocomplete="off" spellcheck="false" placeholder="12345678-abcd-…"></label>
+        </div>
+        <button class="btn small go" data-action="ms-save" style="margin-top:6px">Save</button>
+        ${PS.msApp ? `<span class="status ok" style="margin-left:6px"><span class="dot"></span>App …${esc(PS.msApp)} saved</span>` : ""}</li>
+      <li style="margin-bottom:10px"><b>Approve it the first time you scan.</b><br>
+        <span class="muted">Microsoft asks to approve the read permissions. A Global Administrator can tick <b>Consent on behalf of your organization</b>. A Global Reader can't approve, so use an administrator the first time.</span></li>
+    </ol>
+    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-action="ms-close">${PS.msApp ? "Close" : "Cancel"}</button>${
+      PS.msApp ? `<button class="btn go" data-action="ms-scan">Run the Microsoft scan</button>` : ""
+    }</div></div></div>`;
+}
+
+function awsWizard(): string {
+  const console = (url: string, label: string) => `<button class="btn small" data-url="${esc(url)}">${label} ↗</button>`;
+  const copy = (text: string, label = text) => `<button class="ref" data-copy="${esc(text)}" title="Copy">Copy “${esc(label)}”</button>`;
+  return `<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" style="max-width:640px">
+    <h2>Set up AWS access</h2>
+    <p class="muted" style="margin-top:0">AWS has no browser sign-in for apps like this one. You create a read-only user and a key for it, once. The user can only make the three read requests the scan sends. Sign in to the console as an administrator of the account.</p>
+    <ol class="plain" style="padding-left:18px">
+      <li style="margin-bottom:10px"><b>Create the user.</b> ${console("https://console.aws.amazon.com/iam/home#/users/create", "Open Create user")}<br>
+        <span class="muted">Name it ${copy("assessit-read-only")}. Leave console access off, skip the permissions step and click <b>Create user</b>.</span></li>
+      <li style="margin-bottom:10px"><b>Give it the read-only permissions.</b> ${console("https://console.aws.amazon.com/iam/home#/users", "Open Users")}<br>
+        <span class="muted">Open the new user, then <b>Add permissions → Create inline policy</b>, choose the <b>JSON</b> tab, paste this, and save it as any name.</span><br>
+        <button class="btn small" data-copy="${esc(PS.awsPolicy)}">Copy the policy</button></li>
+      <li style="margin-bottom:10px"><b>Create the key.</b><br>
+        <span class="muted">On the user's <b>Security credentials</b> tab click <b>Create access key</b>, choose <b>Third-party service</b>, and click <b>Download .csv file</b>.</span></li>
+      <li style="margin-bottom:10px"><b>Give AssessIT the file.</b> <button class="btn small go" data-action="aws-file">Choose the downloaded file…</button>
+        ${PS.awsKey ? `<span class="status ok" style="margin-left:6px"><span class="dot"></span>Key …${esc(PS.awsKey)} saved</span>` : ""}<br>
+        <span class="muted">The key is kept in a file only you can read, the way the AWS CLI keeps its own. You can remove it in Settings. Don't use the root user's keys.</span></li>
+    </ol>
+    <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-action="aws-close">${PS.awsKey ? "Close" : "Cancel"}</button>${
+      PS.awsKey ? `<button class="btn go" data-action="aws-scan">Run the AWS scan</button>` : ""
+    }</div></div></div>`;
+}
 
 function workspaceWizard(mode: "add" | "scan"): string {
   // Console links go through Google's account chooser, so the browser asks which account to use instead of
@@ -1499,7 +1566,7 @@ function workspaceWizard(mode: "add" | "scan"): string {
   const copy = (text: string) => `<button class="ref" data-copy="${esc(text)}" title="Copy">Copy “${esc(text)}”</button>`;
   return `<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" style="max-width:640px">
     <h2>${mode === "scan" ? "Set up Google sign-in" : "Google sign-in client"}</h2>
-    <p class="muted" style="margin-top:0">AssessIT has no Google sign-in built in. Create one in your own Google Cloud account, once. It also lets the scan check Workspace admins and 2-step verification. Each link first asks which Google account to use: pick your Workspace admin account, not a personal one. Three steps:</p>
+    <p class="muted" style="margin-top:0">${PS.builtin.google ? "Optional: " : "This build has no Google sign-in built in. "}Create a client in your own Google Cloud account, once. It also lets the scan check Workspace admins and 2-step verification. Each link first asks which Google account to use: pick your Workspace admin account, not a personal one. Three steps:</p>
     <ol class="plain" style="padding-left:18px">
       <li style="margin-bottom:10px"><b>Create the client.</b> ${open(WS_QUICK, "Open Google's quick setup")}<br>
         <span class="muted">Pick your project, click <b>Create Client</b>, then <b>Download JSON</b>.</span></li>
@@ -2107,6 +2174,60 @@ const actions: Record<string, () => unknown> = {
     renderPage();
     toast("Client added. One more step: turn on the APIs.", 6000);
   },
+  "ms-open": () => {
+    PS.msWizard = true;
+    renderPage();
+  },
+  "ms-close": () => {
+    PS.msWizard = false;
+    renderPage();
+  },
+  "ms-scan": () => {
+    PS.msWizard = false;
+    void postureRun("microsoft", false);
+  },
+  "ms-save": async () => {
+    const clientId = $<HTMLInputElement>("#ms-client")?.value ?? "";
+    const tenant = $<HTMLInputElement>("#ms-tenant")?.value ?? "";
+    const st = await invoke<{ app: string | null }>("posture_microsoft_set", { clientId, tenant }).catch((err) => {
+      toast(errText(err), 9000);
+      return null;
+    });
+    if (!st) return;
+    PS.msApp = st.app;
+    renderPage();
+    toast("App saved. You can run the scan now.", 5000);
+  },
+  "ms-remove": async () => {
+    PS.msApp = (await invoke<{ app: string | null }>("posture_microsoft_clear")).app;
+    renderPage();
+    toast("Removed. The app's IDs are gone from this computer.");
+  },
+  "aws-close": () => {
+    PS.awsWizard = false;
+    renderPage();
+  },
+  "aws-scan": () => {
+    PS.awsWizard = false;
+    void postureRun("aws", false);
+  },
+  "aws-file": async () => {
+    const csv = await invoke<string | null>("open_text_file", { filter: fileKind("AWS access key", "csv") });
+    if (csv === null) return;
+    const st = await invoke<{ key: string | null }>("posture_aws_set", { csv }).catch((err) => {
+      toast(errText(err), 9000);
+      return null;
+    });
+    if (!st) return;
+    PS.awsKey = st.key;
+    renderPage();
+    toast("Key saved. You can run the scan now.", 5000);
+  },
+  "aws-remove": async () => {
+    PS.awsKey = (await invoke<{ key: string | null }>("posture_aws_clear")).key;
+    renderPage();
+    toast("Removed. The key file is gone from this computer.");
+  },
   "ws-remove": async () => {
     const st = await invoke<{ client: string | null; project: string | null }>("posture_workspace_clear");
     PS.workspace = st.client;
@@ -2301,9 +2422,15 @@ function onClick(e: MouseEvent) {
     rerenderRow(id);
     refreshDerived();
   } else if (ds.action === "posture-run") {
-    // Google asks about Workspace first, unless a client was already added.
-    if (ds.provider === "google" && !PS.workspace) {
+    // Google and AWS ask for their one-time setup first, unless it is already done.
+    if (ds.provider === "google" && !PS.workspace && !PS.builtin.google) {
       PS.wizard = "scan";
+      renderPage();
+    } else if (ds.provider === "microsoft" && !PS.msApp && !PS.builtin.microsoft) {
+      PS.msWizard = true;
+      renderPage();
+    } else if (ds.provider === "aws" && !PS.awsKey) {
+      PS.awsWizard = true;
       renderPage();
     } else {
       postureRun(ds.provider ?? "", false);
@@ -2402,6 +2529,10 @@ invoke<{ client: string | null; project: string | null }>("posture_workspace_sta
   PS.workspace = st.client;
   PS.wsProject = st.project;
 }).catch(() => {});
+invoke<{ google: boolean; microsoft: boolean }>("posture_builtin_clients").then((b) => (PS.builtin = b)).catch(() => {});
+invoke<{ app: string | null }>("posture_microsoft_status").then((st) => (PS.msApp = st.app)).catch(() => {});
+invoke<{ key: string | null }>("posture_aws_status").then((st) => (PS.awsKey = st.key)).catch(() => {});
+invoke<string>("posture_aws_policy").then((p) => (PS.awsPolicy = p)).catch(() => {});
 invoke<string | null>("graph_status").then((who) => {
   S.graphAccount = who;
 }).catch(() => {});

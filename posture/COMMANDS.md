@@ -54,7 +54,7 @@ Source: [`src-tauri/src/posture/google.rs`](../src-tauri/src/posture/google.rs)
 
 Source: [`src-tauri/src/posture/microsoft.rs`](../src-tauri/src/posture/microsoft.rs)
 
-**Sign-in.** Your browser opens Microsoft's own sign-in page (read-only Graph scopes). The code returns to a listener on 127.0.0.1 on your machine.
+**Sign-in.** Your browser opens Microsoft's own sign-in page (read-only Graph scopes), using the sign-in app built into AssessIT, or an app you registered yourself (Settings → Microsoft sign-in app). The code returns to a listener on 127.0.0.1 on your machine.
 
 **Requests it can send** (this is the whole list):
 
@@ -138,7 +138,7 @@ Source: [`src-tauri/src/posture/azure.rs`](../src-tauri/src/posture/azure.rs)
 
 Source: [`src-tauri/src/posture/aws.rs`](../src-tauri/src/posture/aws.rs)
 
-**Sign-in.** Opens the AWS console sign-in page in your browser (the same sign-in `aws login` uses; no AWS CLI is needed). AWS returns keys that last 15 minutes and are refreshed while the scan runs. They are held in memory and used only to sign each request (AWS Signature Version 4), and are never written anywhere. The root user, IAM users with the `SignInLocalDevelopmentAccess` policy, and federated console sign-in can use it; IAM Identity Center users cannot yet. If `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are set in the app's environment, those are used instead.
+**Sign-in.** AWS has no browser sign-in for apps like this one, so you create a read-only IAM user and an access key for it, once (the setup window walks you through it, and gives you the exact permissions to paste, written from the requests listed below). The key is kept in a file only you can read (the way the AWS CLI keeps its own) and used only to sign each request (AWS Signature Version 4). If `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are set in the app's environment, those are used instead.
 
 **Requests it can send** (this is the whole list):
 

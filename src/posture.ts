@@ -45,7 +45,7 @@ export interface ScanButton {
 }
 
 export const SCAN_BUTTONS: ScanButton[] = [
-  { id: "aws", label: "AWS", covers: "IAM root account and security groups", how: "Opens the AWS console sign-in page in your browser, the same one the AWS CLI uses. Only reads. Works for the root user, IAM users with the SignInLocalDevelopmentAccess policy, and federated sign-in (not IAM Identity Center yet).", logo: "aws" },
+  { id: "aws", label: "AWS", covers: "IAM root account and security groups", how: "Uses a read-only access key you create once (the app walks you through it) and keeps in a file only you can read, the way the AWS CLI does. Only reads, and the key's permissions allow just the three read requests the scan sends.", logo: "aws" },
   { id: "google", label: "Google Cloud", covers: "Cloud projects", how: "Opens Google's own sign-in page in your browser. Only reads: the app sends read requests, though Google's sign-in grants a token that could write, so use an account with a Viewer role.", logo: "gcp" },
   { id: "microsoft", label: "Microsoft Azure", covers: "Entra ID, and Azure subscriptions with Defender for Cloud", how: "Opens Microsoft's own sign-in page in your browser once, and reuses it for Azure. Read-only access. Needs Global Reader (or Global Administrator) for Entra and Reader on the subscriptions for Azure.", logo: "azure" },
 ];

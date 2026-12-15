@@ -37,11 +37,11 @@ const SECTIONS: &[Section] = &[
     Section { title: "Google Cloud", package: &google::PACKAGE, file: "google.rs",
         signin: "Your browser opens Google's own sign-in page (the Cloud Platform scope and the read-only Admin SDK directory users scope, through a sign-in client you create in your own Google Cloud project). The code returns to a listener on 127.0.0.1 on your machine." },
     Section { title: "Microsoft Entra ID", package: &microsoft::PACKAGE, file: "microsoft.rs",
-        signin: "Your browser opens Microsoft's own sign-in page (read-only Graph scopes). The code returns to a listener on 127.0.0.1 on your machine." },
+        signin: "Your browser opens Microsoft's own sign-in page (read-only Graph scopes), using the sign-in app built into AssessIT, or an app you registered yourself (Settings → Microsoft sign-in app). The code returns to a listener on 127.0.0.1 on your machine." },
     Section { title: "Azure subscriptions (Azure Resource Manager, with Defender for Cloud when available)", package: &azure::PACKAGE, file: "azure.rs",
         signin: "No second sign-in in the usual case: the refresh token from the Entra sign-in is traded for Azure's management token (read-only `user_impersonation`). If Microsoft refuses that, your browser opens Microsoft's sign-in page once more, and the code returns to a listener on 127.0.0.1 on your machine. The account needs the Reader role on the subscriptions; Defender for Cloud results are read too if it can, and skipped with a note in the log if it can't." },
     Section { title: "AWS", package: &aws::PACKAGE, file: "aws.rs",
-        signin: "Opens the AWS console sign-in page in your browser (the same sign-in `aws login` uses; no AWS CLI is needed). AWS returns keys that last 15 minutes and are refreshed while the scan runs. They are held in memory and used only to sign each request (AWS Signature Version 4), and are never written anywhere. The root user, IAM users with the `SignInLocalDevelopmentAccess` policy, and federated console sign-in can use it; IAM Identity Center users cannot yet. If `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are set in the app's environment, those are used instead." },
+        signin: "AWS has no browser sign-in for apps like this one, so you create a read-only IAM user and an access key for it, once (the setup window walks you through it, and gives you the exact permissions to paste, written from the requests listed below). The key is kept in a file only you can read (the way the AWS CLI keeps its own) and used only to sign each request (AWS Signature Version 4). If `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are set in the app's environment, those are used instead." },
 ];
 
 pub fn render() -> String {

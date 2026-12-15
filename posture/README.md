@@ -18,7 +18,7 @@ src-tauri/src/posture/
   azure.rs       Azure subscriptions (Azure Resource Manager GET only, plus Defender for Cloud when available)
   report.rs      the ranked report and the PDF (printpdf, bundled Roboto font): the page only draws it
   aws.rs         AWS (query API, SigV4, no CLI or SDK): requests, checks
-  auth.rs        PKCE sign-in with a 127.0.0.1 listener, SigV4 signing, the AWS console browser sign-in (DPoP)
+  auth.rs        PKCE sign-in with a 127.0.0.1 listener, SigV4 signing
   catalog.rs     the CIS controls the checks refer to, and how priority comes from their level
   store.rs       the SQLite writer (schema in docs/DATABASE.md)
   mod.rs         the commands the page calls, and the read-only reader
@@ -89,5 +89,5 @@ PKCE, the sign-in redirect, paging and the database.
   not our rating; a recommendation is rated through the NIST control it maps to (a table in `azure.rs`, our own
   reading of its name) and is Not rated if it isn't in the table. Not covered: per-resource diagnostic settings, guest or disabled accounts that hold roles (that
   needs Graph user reads), and role assignments that are only eligible through Privileged Identity Management.
-- AWS: browser sign-in to the console (the flow `aws login` uses, written in Rust, no CLI), or keys in the environment. IAM Identity Center is not supported yet. Three checks (root
+- AWS: a read-only IAM user's access key (added once in the setup window, kept in a file only you can read), or keys in the environment. The IAM policy to paste is generated from the declared requests. IAM Identity Center is not supported yet.
   MFA, root access keys, security groups open on SSH/RDP). S3 needs region-aware requests and is not checked yet.

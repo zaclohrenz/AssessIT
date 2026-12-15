@@ -4,7 +4,8 @@
 //! Azure resource checks (NSG rules, storage, Key Vault) are ARM, not Graph, and are not here.
 //!
 //! Sign-in: your browser opens Microsoft's sign-in page (read-only Graph scopes) and the code returns to a
-//! listener on 127.0.0.1 on this machine. No Azure CLI, no PowerShell, no app registration.
+//! listener on 127.0.0.1 on this machine. By default it signs in with the sign-in app supplied when AssessIT is built
+//! (no app registration needed); a person can register their own app instead (Settings). No Azure CLI, no PowerShell.
 
 use chrono::{DateTime, FixedOffset, Months, Utc};
 use serde_json::Value;
@@ -20,13 +21,60 @@ use super::{arr, summarise, text};
 const AZURE_AD_GRAPH_SP: &str = "369aeace-0da3-434f-a94b-cdd518008814";
 const MICROSOFT_TENANTS: [&str; 2] = ["72f988bf-86f1-41af-91ab-2d7cd011db47", "a942cf59-f3c6-4338-acac-d26c18783a46"];
 
-pub(super) const CLIENT_ID: &str = "14d82eec-204b-4c2f-b7e8-296a70dab67e"; // Microsoft Graph Command Line Tools (public client)
+/// The app registration the person created in their own tenant: its application (client) ID and the directory
+/// (tenant) ID. Neither is a secret.
+#[derive(Clone)]
+pub struct MicrosoftApp {
+    pub client_id: String,
+    pub tenant: String,
+}
+
+fn is_guid(s: &str) -> bool {
+    let parts: Vec<&str> = s.split('-').collect();
+    parts.len() == 5 && [8, 4, 4, 4, 12].iter().zip(&parts).all(|(n, p)| p.len() == *n && p.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// Checks the two IDs the person copied from the app's Overview page.
+pub fn parse_app(client_id: &str, tenant: &str) -> Result<MicrosoftApp, String> {
+    let (client_id, tenant) = (client_id.trim().to_lowercase(), tenant.trim().to_lowercase());
+    if !is_guid(&client_id) {
+        return Err("The application (client) ID should look like 12345678-abcd-1234-abcd-1234567890ab. Copy it from the app's Overview page.".into());
+    }
+    if !is_guid(&tenant) {
+        return Err("The directory (tenant) ID should look like 12345678-abcd-1234-abcd-1234567890ab. Copy it from the app's Overview page.".into());
+    }
+    Ok(MicrosoftApp { client_id, tenant })
+}
+
+pub(super) fn login_base(tenant: &str) -> String {
+    format!("https://login.microsoftonline.com/{tenant}/oauth2/v2.0/")
+}
+
+/// Client IDs supplied when the app is built, from the environment variables ASSESSIT_MS_GRAPH_CLIENT_ID and
+/// ASSESSIT_MS_AZURE_CLIENT_ID (see CONTRIBUTING.md). Nothing is in the source. Without them the person registers
+/// their own app (Settings), as a build without these variables requires.
+pub(super) const GRAPH_CLIENT: Option<&str> = option_env!("ASSESSIT_MS_GRAPH_CLIENT_ID");
+pub(super) const AZURE_CLIENT: Option<&str> = option_env!("ASSESSIT_MS_AZURE_CLIENT_ID");
+
+/// Whether this build carries a built-in Microsoft client ID.
+pub fn has_builtin_client() -> bool {
+    GRAPH_CLIENT.is_some_and(|c| !c.is_empty())
+}
+
+/// The client ID and sign-in address to use: the person's own app if they added one, else the build's client.
+pub(super) fn sign_in_app(app: &Option<MicrosoftApp>) -> Result<(String, String), SourceError> {
+    match (app, GRAPH_CLIENT.filter(|c| !c.is_empty())) {
+        (Some(a), _) => Ok((a.client_id.clone(), login_base(&a.tenant))),
+        (None, Some(c)) => Ok((c.to_string(), login_base("organizations"))),
+        (None, None) => Err(SourceError("No Microsoft sign-in app is available. Add your own in Settings → Microsoft sign-in app, then scan again.".into())),
+    }
+}
+
 pub const SCOPES: &str = "Policy.Read.All RoleManagement.Read.Directory User.Read offline_access";
 /// The same sign-in also asks for Azure's management API (read-only), so one consent screen covers the Entra and
 /// Azure scans and the Azure token can be traded from this sign-in's refresh token. Graph comes first: the access
 /// token that comes back is the Graph one.
 const SCOPES_WITH_AZURE: &str = "Policy.Read.All RoleManagement.Read.Directory User.Read https://management.azure.com/user_impersonation offline_access";
-pub(super) const LOGIN: &str = "https://login.microsoftonline.com/organizations/oauth2/v2.0/";
 
 /// Roles that can read everything this scan reads. Anything less and some reads would come back empty or refused,
 /// and "nothing found" would look like a clean result.
@@ -83,12 +131,13 @@ fn require_full_read(source: &mut Source) -> Result<(), SourceError> {
 /// Signs in through the browser and returns the connection a live scan uses.
 /// `refresh` receives the refresh token from this sign-in, so the Azure scan that follows can get its own token
 /// without asking the person to sign in again.
-pub fn connect(open: Arc<dyn Fn(&str) + Send + Sync>, refresh: Arc<Mutex<Option<String>>>) -> Connect {
+pub fn connect(open: Arc<dyn Fn(&str) + Send + Sync>, refresh: Arc<Mutex<Option<String>>>, app: Option<MicrosoftApp>) -> Connect {
     Box::new(move |log, cancel| {
-        let authorize = format!("{LOGIN}authorize");
-        let token_url = format!("{LOGIN}token");
+        let (client_id, base) = sign_in_app(&app)?;
+        let authorize = format!("{base}authorize");
+        let token_url = format!("{base}token");
         let sign_in = |scope: &str| {
-            let login = Login { authorize_url: &authorize, token_url: &token_url, client_id: CLIENT_ID, scope, client_secret: None, extra: &[("response_mode", "query")] };
+            let login = Login { authorize_url: &authorize, token_url: &token_url, client_id: &client_id, scope, client_secret: None, extra: &[("response_mode", "query")] };
             oauth_browser_login(&login, &log, &*open, &cancel, Duration::from_secs(300))
         };
         // If Microsoft won't consent to the Azure scope for this app in this tenant, fall back to Graph alone;

@@ -220,33 +220,6 @@ fn credentials_come_from_the_environment_then_the_profile_file() {
 }
 
 #[test]
-fn an_aws_scan_without_keys_opens_the_console_sign_in_page() {
-    if std::env::var_os("AWS_ACCESS_KEY_ID").is_some() {
-        return; // keys in the environment skip the sign-in page
-    }
-    let dir = temp("nokeys");
-    let seen: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![]));
-    let sink = seen.clone();
-    // Cancelled from the start, so the page "opens" and the scan stops without waiting for a sign-in.
-    let err = run(
-        &aws::PACKAGE,
-        RunOptions { out_dir: dir.join("o"), db_path: dir.join("p.db"), fixtures: None, now: chrono::Utc::now(), git_ref: "v0".into(),
-            cancel: Arc::new(AtomicBool::new(true)), say: quiet(), connect: Some(aws::connect(Arc::new(move |u| sink.lock().unwrap().push(u.to_string())))) },
-    )
-    .err()
-    .unwrap();
-    assert!(err.contains("Cancelled"), "{err}");
-    let urls = seen.lock().unwrap();
-    let url = urls.first().expect("the sign-in page was opened");
-    assert!(url.starts_with("https://us-east-1.signin.aws.amazon.com/v1/authorize?"), "{url}");
-    for part in ["client_id=arn%3Aaws%3Asignin%3A%3A%3Adevtools%2Fsame-device", "code_challenge_method=SHA-256", "redirect_uri=http%3A%2F%2F127.0.0.1%3A", "%2Foauth%2Fcallback", "scope=openid"] {
-        assert!(url.contains(part), "{part} missing from {url}");
-    }
-}
-
-// ---------------- reading responses ----------------
-
-#[test]
 fn xml_becomes_plain_values() {
     let parse = |t: &str| parse_body(t).unwrap();
     let summary = parse("<R xmlns=\"https://iam.amazonaws.com/doc/2010-05-08/\"><GetAccountSummaryResult><SummaryMap><entry><key>AccountMFAEnabled</key><value>0</value></entry></SummaryMap></GetAccountSummaryResult></R>");
@@ -601,25 +574,6 @@ fn an_api_that_is_switched_off_in_a_project_is_nothing_to_check_not_an_error() {
 }
 
 #[test]
-fn the_aws_sign_in_proves_it_holds_its_key_with_a_dpop_token() {
-    use base64::Engine;
-    use p256::ecdsa::{signature::Verifier, Signature, SigningKey};
-    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    let key = SigningKey::from_bytes((&[7u8; 32]).into()).unwrap();
-    let jwt = super::auth::dpop_proof(&key, "https://us-east-1.signin.aws.amazon.com/v1/token");
-    let parts: Vec<&str> = jwt.split('.').collect();
-    assert_eq!(parts.len(), 3);
-    let header: serde_json::Value = serde_json::from_slice(&b64.decode(parts[0]).unwrap()).unwrap();
-    let payload: serde_json::Value = serde_json::from_slice(&b64.decode(parts[1]).unwrap()).unwrap();
-    assert_eq!((header["typ"].as_str(), header["alg"].as_str(), header["jwk"]["crv"].as_str()), (Some("dpop+jwt"), Some("ES256"), Some("P-256")));
-    assert_eq!((payload["htm"].as_str(), payload["htu"].as_str()), (Some("POST"), Some("https://us-east-1.signin.aws.amazon.com/v1/token")));
-    assert!(payload["jti"].as_str().is_some_and(|j| !j.is_empty()) && payload["iat"].as_i64().is_some());
-    // The signature is the 64-byte ES256 form and checks out against the public key in the header.
-    let sig = Signature::from_slice(&b64.decode(parts[2]).unwrap()).unwrap();
-    key.verifying_key().verify(format!("{}.{}", parts[0], parts[1]).as_bytes(), &sig).unwrap();
-}
-
-#[test]
 fn a_downloaded_workspace_client_is_read_and_checked() {
     let ok = r#"{"installed":{"client_id":"123-abc.apps.googleusercontent.com","project_id":"p","client_secret":"s3cret","redirect_uris":["http://localhost"]}}"#;
     let c = google::parse_client(ok).unwrap();
@@ -641,4 +595,46 @@ fn a_disabled_api_in_the_billing_project_is_an_error_not_an_empty_result() {
     assert!(!super::engine::disabled_in_scanned_project(billing, &scanned));
     assert!(!super::engine::disabled_in_scanned_project(billing, &[]));
     assert!(!super::engine::disabled_in_scanned_project("HTTP 403: permission denied for gam-project", &scanned));
+}
+
+#[test]
+fn the_downloaded_aws_key_file_is_read_and_checked() {
+    let csv = "\u{feff}Access key ID,Secret access key\nAKIAIOSFODNN7EXAMPLE,wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n";
+    let k = super::aws::parse_access_key_csv(csv).unwrap();
+    assert_eq!((k.id.as_str(), k.secret.len()), ("AKIAIOSFODNN7EXAMPLE", 40));
+    assert!(super::aws::parse_access_key_csv("User name,Password\nbob,hunter2\n").is_err());
+    assert!(super::aws::parse_access_key_csv("").is_err());
+}
+
+#[test]
+fn the_aws_policy_allows_exactly_the_declared_requests() {
+    let p: serde_json::Value = serde_json::from_str(&super::aws::iam_policy()).unwrap();
+    let actions: Vec<&str> = p["Statement"][0]["Action"].as_array().unwrap().iter().filter_map(|a| a.as_str()).collect();
+    assert_eq!(actions, ["ec2:DescribeRegions", "ec2:DescribeSecurityGroups", "iam:GetAccountSummary"]);
+    assert_eq!(p["Statement"][0]["Effect"], "Allow");
+}
+
+#[test]
+fn the_two_microsoft_ids_are_checked() {
+    let ok = super::microsoft::parse_app(" 3F2504E0-4F89-41D3-9A0C-0305E82C3301 ", "11111111-2222-3333-4444-555555555555").unwrap();
+    assert_eq!(ok.client_id, "3f2504e0-4f89-41d3-9a0c-0305e82c3301");
+    assert!(super::microsoft::parse_app("contoso.onmicrosoft.com", "11111111-2222-3333-4444-555555555555").is_err());
+    assert!(super::microsoft::parse_app("3f2504e0-4f89-41d3-9a0c-0305e82c3301", "").is_err());
+}
+
+#[test]
+fn the_aws_key_is_kept_in_a_file_only_the_owner_can_read() {
+    let dir = temp("aws-key");
+    assert!(super::aws::read_key(&dir).is_none());
+    let key = super::aws::AwsKey { id: "AKIAIOSFODNN7EXAMPLE".into(), secret: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into() };
+    super::aws::save_key(&dir, &key).unwrap();
+    let back = super::aws::read_key(&dir).unwrap();
+    assert_eq!((back.id, back.secret), (key.id, key.secret));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(dir.join("aws_credentials")).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    super::aws::forget_key(&dir);
+    assert!(super::aws::read_key(&dir).is_none());
 }

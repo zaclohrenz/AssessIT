@@ -19,9 +19,7 @@ use super::catalog;
 use super::engine::*;
 use super::{arr, summarise, text};
 
-const CLIENT_ID: &str = "04b07795-8ddb-461a-bbee-02f9e1bf7b46"; // Microsoft Azure CLI (public client)
 const SCOPES: &str = "https://management.azure.com/user_impersonation offline_access";
-const LOGIN: &str = "https://login.microsoftonline.com/organizations/oauth2/v2.0/";
 
 const OWNER: &str = "8e3af657-a8ff-443c-a75c-2fe8c4bcb635";
 const CONTRIBUTOR: &str = "b24988ac-6180-42a0-ab88-20f7382dd24c";
@@ -67,15 +65,20 @@ fn require_subscriptions(source: &mut Source) -> Result<(), SourceError> {
 }
 
 /// Gets Azure's management token without a second sign-in if it can: the refresh token from the Entra sign-in is
-/// traded for it, first as the same app, then as the Azure CLI app (Microsoft lets its own apps share a sign-in).
-/// If Microsoft refuses both (a tenant policy, or the app isn't allowed that API), the browser opens once more.
-pub fn connect(open: Arc<dyn Fn(&str) + Send + Sync>, refresh: Arc<Mutex<Option<String>>>) -> Connect {
+/// traded for it, first as the same app, then as a second app. If Microsoft refuses both, the browser opens once more.
+pub fn connect(open: Arc<dyn Fn(&str) + Send + Sync>, refresh: Arc<Mutex<Option<String>>>, app: Option<microsoft::MicrosoftApp>) -> Connect {
     Box::new(move |log, cancel| {
-        let token_url = format!("{LOGIN}token");
+        let (entra_client, base) = microsoft::sign_in_app(&app)?;
+        // Their own app is used alone; otherwise the Entra client first, then the second one.
+        let azure_client = microsoft::AZURE_CLIENT.filter(|c| !c.is_empty()).filter(|_| app.is_none());
+        let mut clients: Vec<String> = vec![entra_client.clone()];
+        clients.extend(azure_client.map(String::from));
+        let browser_client = azure_client.map(String::from).unwrap_or(entra_client);
+        let token_url = format!("{base}token");
         let bearer = |access: String| -> Auth { Box::new(move |_, _| Ok(vec![("Authorization".into(), format!("Bearer {access}")), ("Accept".into(), "application/json".into())])) };
         let held = refresh.lock().ok().and_then(|r| r.clone());
         if let Some(rt) = held {
-            for client in [microsoft::CLIENT_ID, CLIENT_ID] {
+            for client in &clients {
                 match refresh_access(&token_url, client, &rt, SCOPES) {
                     Ok(access) => {
                         log.record("OK", "Azure token from the Entra sign-in (no second sign-in needed)");
@@ -87,8 +90,8 @@ pub fn connect(open: Arc<dyn Fn(&str) + Send + Sync>, refresh: Arc<Mutex<Option<
             }
             log.say("Azure: Microsoft wouldn't reuse the Entra sign-in for Azure, so the browser opens once more.".to_string());
         }
-        let authorize = format!("{LOGIN}authorize");
-        let login = Login { authorize_url: &authorize, token_url: &token_url, client_id: CLIENT_ID, scope: SCOPES, client_secret: None, extra: &[("response_mode", "query")] };
+        let authorize = format!("{base}authorize");
+        let login = Login { authorize_url: &authorize, token_url: &token_url, client_id: &browser_client, scope: SCOPES, client_secret: None, extra: &[("response_mode", "query")] };
         let tok = oauth_browser_login(&login, &log, &*open, &cancel, Duration::from_secs(300))?;
         let access = tok["access_token"].as_str().unwrap_or("").to_string();
         Ok(Api::new(log, bearer(access), cancel))

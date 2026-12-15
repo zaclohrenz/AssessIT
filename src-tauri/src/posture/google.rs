@@ -33,12 +33,22 @@ const BUCKET_IAM_URL: &str = "https://storage.googleapis.com/storage/v1/b/{bucke
 
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-// There is no sign-in client built into AssessIT for Google. The person creates a Desktop app client in their own
-// Google Cloud project (the setup window walks them through it) and the scan signs in with that.
+// Nothing is in the source. A build can carry a client from the environment variables ASSESSIT_GOOGLE_CLIENT_ID and
+// ASSESSIT_GOOGLE_CLIENT_SECRET (see CONTRIBUTING.md); that client is accepted only for the cloud-platform scope.
+// Otherwise (or to check Workspace as well) the person creates a Desktop app client in their own Google Cloud project
+// (the setup window walks them through it) and the scan signs in with that.
+const BUILTIN_ID: Option<&str> = option_env!("ASSESSIT_GOOGLE_CLIENT_ID");
+const BUILTIN_SECRET: Option<&str> = option_env!("ASSESSIT_GOOGLE_CLIENT_SECRET");
+
+/// Whether this build carries a built-in Google client.
+pub fn has_builtin_client() -> bool {
+    BUILTIN_ID.is_some_and(|c| !c.is_empty()) && BUILTIN_SECRET.is_some_and(|c| !c.is_empty())
+}
 // cloud-platform is requested because Compute, IAM and Cloud Storage refuse cloud-platform.read-only for the calls the
 // scan makes ("insufficient authentication scopes"), and IAM offers no narrower scope. The token can therefore
 // write; the tool does not: only the GET requests declared in DATASETS (and one POST that reads IAM policy) can leave
 // it, and what the signed-in account may do is limited by its own roles. The read-only directory scope adds Workspace.
+pub const CLOUD_SCOPES: &str = "https://www.googleapis.com/auth/cloud-platform";
 pub const WORKSPACE_SCOPES: &str = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/admin.directory.user.readonly";
 
 /// A Desktop OAuth client the person created for Workspace: the ID and secret from the JSON Google lets them download.
@@ -116,10 +126,14 @@ fn prepare(source: &mut Source) -> Result<(), SourceError> {
 /// Signs in through the browser and returns the connection a live scan uses.
 pub fn connect(open: Arc<dyn Fn(&str) + Send + Sync>, workspace: Option<WorkspaceClient>) -> Connect {
     Box::new(move |log, cancel| {
-        let Some(c) = &workspace else {
-            return Err(SourceError("No Google sign-in client has been added. Add one in the Google setup window, then scan again.".into()));
+        let (client_id, client_secret, scope) = match (&workspace, BUILTIN_ID, BUILTIN_SECRET) {
+            (Some(c), _, _) => (c.id.clone(), c.secret.clone(), WORKSPACE_SCOPES),
+            (None, Some(id), Some(secret)) if !id.is_empty() && !secret.is_empty() => {
+                log.say("Google Workspace is not checked: no sign-in client of your own has been added.".into());
+                (id.to_string(), secret.to_string(), CLOUD_SCOPES)
+            }
+            _ => return Err(SourceError("No Google sign-in client has been added. Add one in the Google setup window, then scan again.".into())),
         };
-        let (client_id, client_secret, scope) = (c.id.clone(), c.secret.clone(), WORKSPACE_SCOPES);
         let login = Login { authorize_url: AUTH_URL, token_url: TOKEN_URL, client_id: &client_id, scope,
             client_secret: Some(&client_secret), extra: &[("access_type", "offline"), ("prompt", "select_account consent")] };
         let tok = oauth_browser_login(&login, &log, &*open, &cancel, Duration::from_secs(300))?;

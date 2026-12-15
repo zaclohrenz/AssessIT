@@ -33,6 +33,18 @@ Rust tests: `cargo test --manifest-path src-tauri/Cargo.toml`.
 
 `tests/scoring-cases.csv` holds scenarios whose expected results were computed by the original reference spreadsheet's formulas. They're an independent check on `src/engine.ts`. Don't change expected numbers to make a test pass. If a number has to change, the PR must say which guidance changed and why. You can add rows by hand; SCORING.md shows how to work them out.
 
+## Sign-in clients (cloud scans)
+
+The cloud scans sign in through Microsoft and Google. No client ID or secret is in the source: they are compiled in from environment variables when the app is built. A build without them still works, but each person is first walked through creating their own Entra app or Google client.
+
+| Variable | For |
+|---|---|
+| `ASSESSIT_MS_GRAPH_CLIENT_ID` | Entra (Microsoft Graph) sign-in |
+| `ASSESSIT_MS_AZURE_CLIENT_ID` | Azure sign-in fallback (optional) |
+| `ASSESSIT_GOOGLE_CLIENT_ID`, `ASSESSIT_GOOGLE_CLIENT_SECRET` | Google Cloud sign-in (the Cloud Platform scope only) |
+
+Release builds read them from repository Actions secrets with the same names (Settings → Secrets and variables → Actions). For a local build: `ASSESSIT_MS_GRAPH_CLIENT_ID=… npm run tauri build`. They are still inside the built app, so treat them as public identifiers. AWS needs none: people add a read-only access key.
+
 ## Pull request titles
 
 Each release's notes list the titles of the PRs merged since the last release, so use [Conventional Commits](https://www.conventionalcommits.org/) titles. A check on every PR enforces this.

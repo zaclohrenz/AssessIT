@@ -4,15 +4,15 @@
 //! (SigV4). The request guard allows only the Actions declared here, so a Delete or Modify action is refused
 //! before it is sent even though it shares the address. No AWS CLI and no SDK.
 //!
-//! Sign-in: the AWS console's own sign-in page opens in your browser (the same flow as `aws login`), and the scan
-//! signs with the short-lived keys that returns. Keys in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (and
-//! AWS_SESSION_TOKEN) in the environment are used instead when present. Use a read-only identity (SecurityAudit is enough).
+//! Sign-in: AWS has no browser sign-in for third-party tools, so the person creates a read-only IAM user and an access
+//! key for it, once (the setup window walks them through it). The key is kept in a file only you can read, the way the AWS CLI keeps its own.
+//! Keys in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN) in the environment are used instead when
+//! present. `iam_policy()` writes the exact permissions the scan needs, from the requests declared below.
 
 use serde_json::Value;
-use std::sync::Arc;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
 
-use super::auth::{aws_browser_login, load_credentials, sigv4};
+use super::auth::{load_credentials, sigv4};
 use super::catalog;
 use super::engine::*;
 use super::{arr, text};
@@ -43,24 +43,93 @@ pub static PACKAGE: Package = Package {
     prepare: None,
 };
 
-/// Signs in through the browser, like `aws login`, and returns the connection a live scan uses. Keys already in the
-/// environment (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY) are used instead, for people who work with keys.
-pub fn connect(open: Arc<dyn Fn(&str) + Send + Sync>) -> Connect {
+/// The access key the person created for AssessIT.
+#[derive(Clone)]
+pub struct AwsKey {
+    pub id: String,
+    pub secret: String,
+}
+
+/// Reads the CSV AWS offers to download when an access key is created ("Access key ID,Secret access key").
+pub fn parse_access_key_csv(text: &str) -> Result<AwsKey, String> {
+    let clean = |s: &str| s.trim().trim_matches('"').trim().to_string();
+    let mut lines = text.trim_start_matches('\u{feff}').lines().filter(|l| !l.trim().is_empty());
+    let (Some(head), Some(row)) = (lines.next(), lines.next()) else {
+        return Err("That file has no access key in it. Download the .csv file AWS offers when the key is created.".into());
+    };
+    let head: Vec<String> = head.split(',').map(|h| clean(h).to_lowercase()).collect();
+    let row: Vec<String> = row.split(',').map(clean).collect();
+    let at = |name: &str| head.iter().position(|h| h == name).and_then(|i| row.get(i)).cloned();
+    match (at("access key id"), at("secret access key")) {
+        (Some(id), Some(secret)) if id.len() == 20 && id.chars().all(|c| c.is_ascii_alphanumeric()) && secret.len() == 40 => Ok(AwsKey { id, secret }),
+        _ => Err("That file doesn't look like an AWS access key download (it needs an \"Access key ID\" and a \"Secret access key\" column).".into()),
+    }
+}
+
+/// The IAM policy the scan needs, written from the requests this package declares: one allowed action per request
+/// (the service is the start of the address, the action is the request's Action). Nothing else is allowed.
+pub fn iam_policy() -> String {
+    let mut actions: Vec<String> = DATASETS.iter().filter_map(|d| {
+        let service = d.url.strip_prefix("https://")?.split('.').next()?;
+        let action = d.params.iter().find(|(k, _)| *k == "Action")?.1;
+        Some(format!("{service}:{action}"))
+    }).collect();
+    actions.sort();
+    actions.dedup();
+    serde_json::to_string_pretty(&serde_json::json!({
+        "Version": "2012-10-17",
+        "Statement": [{ "Effect": "Allow", "Action": actions, "Resource": "*" }],
+    })).unwrap_or_default()
+}
+
+fn key_path(data: &Path) -> PathBuf {
+    data.join("aws_credentials")
+}
+
+/// Saves the key the way the AWS CLI keeps its own (a `[default]` profile in a file only you can read). The file is
+/// created with those permissions from the start, so it is never readable by anyone else, even briefly.
+pub fn save_key(data: &Path, key: &AwsKey) -> Result<(), String> {
+    use std::io::Write;
+    std::fs::create_dir_all(data).map_err(|e| e.to_string())?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(key_path(data)).map_err(|e| format!("Couldn't save the key: {e}"))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+    }
+    write!(file, "[default]\naws_access_key_id = {}\naws_secret_access_key = {}\n", key.id, key.secret).map_err(|e| format!("Couldn't save the key: {e}"))
+}
+
+/// The saved key, if there is one.
+pub fn read_key(data: &Path) -> Option<AwsKey> {
+    let text = std::fs::read_to_string(key_path(data)).ok()?;
+    let value = |name: &str| text.lines().find_map(|l| l.split_once('=').filter(|(k, _)| k.trim() == name).map(|(_, v)| v.trim().to_string()));
+    Some(AwsKey { id: value("aws_access_key_id")?, secret: value("aws_secret_access_key")? })
+}
+
+pub fn forget_key(data: &Path) {
+    let _ = std::fs::remove_file(key_path(data));
+}
+
+/// The connection a live scan uses: keys in the environment if present, else the key the person added.
+pub fn connect(stored: Option<AwsKey>) -> Connect {
     Box::new(move |log, cancel| {
-        if let Ok((key, secret, token)) = load_credentials("default", &|k| std::env::var(k).ok(), None) {
-            log.say("Using the AWS keys in this app's environment (no sign-in page).".into());
-            let auth: Auth = Box::new(move |method, url| sigv4(method, url, &key, &secret, token.as_deref(), chrono::Utc::now()));
-            return Ok(Api::new(log, auth, cancel));
-        }
-        let mut session = aws_browser_login(&log, &*open, &cancel, Duration::from_secs(300))?;
-        log.say(match &session.account {
-            Some(a) => format!("Signed in to AWS account {a}."),
-            None => "Signed in to AWS.".into(),
-        });
-        let auth: Auth = Box::new(move |method, url| {
-            session.renew()?;
-            sigv4(method, url, &session.key, &session.secret, Some(&session.token), chrono::Utc::now())
-        });
+        let (key, secret, token) = if let Ok(c) = load_credentials("default", &|k| std::env::var(k).ok(), None) {
+            log.say("Using the AWS keys in this app's environment.".into());
+            c
+        } else if let Some(k) = &stored {
+            (k.id.clone(), k.secret.clone(), None)
+        } else {
+            return Err(SourceError("No AWS access key has been added. Add one in the AWS setup window, then scan again.".into()));
+        };
+        let auth: Auth = Box::new(move |method, url| sigv4(method, url, &key, &secret, token.as_deref(), chrono::Utc::now()));
         Ok(Api::new(log, auth, cancel))
     })
 }

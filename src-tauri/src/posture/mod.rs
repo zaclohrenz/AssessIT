@@ -235,9 +235,9 @@ fn run_provider(
         std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
         let connect: Option<engine::Connect> = match package.package {
             "checks.google" => Some(google::connect(open.clone(), load_workspace_client(&data))),
-            "checks.entra" => Some(microsoft::connect(open.clone(), shared.clone())),
-            "checks.azure" => Some(azure::connect(open.clone(), shared.clone())),
-            _ => Some(aws::connect(open.clone())),
+            "checks.entra" => Some(microsoft::connect(open.clone(), shared.clone(), load_microsoft_app(&data))),
+            "checks.azure" => Some(azure::connect(open.clone(), shared.clone(), load_microsoft_app(&data))),
+            _ => Some(aws::connect(aws::read_key(&data))),
         };
         let now = if sample && package.package == "checks.entra" {
             // Expiry checks depend on today's date, so the sample is pinned to keep its result stable.
@@ -377,6 +377,101 @@ pub fn posture_workspace_clear(app: AppHandle) -> Result<WorkspaceStatus, String
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?.join("posture");
     let _ = std::fs::remove_file(workspace_client_path(&data));
     Ok(status_of(&data))
+}
+
+fn microsoft_app_path(data: &Path) -> PathBuf {
+    data.join("microsoft_app.json")
+}
+
+/// The Entra app registration the person added, if any. Its two IDs are not secrets.
+fn load_microsoft_app(data: &Path) -> Option<microsoft::MicrosoftApp> {
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(microsoft_app_path(data)).ok()?).ok()?;
+    microsoft::parse_app(v["client_id"].as_str()?, v["tenant"].as_str()?).ok()
+}
+
+#[derive(Serialize)]
+pub struct MicrosoftStatus {
+    /// The end of the application ID, so the person can tell which app is in use. None when none is added.
+    pub app: Option<String>,
+}
+
+fn microsoft_status(data: &Path) -> MicrosoftStatus {
+    MicrosoftStatus { app: load_microsoft_app(data).map(|a| a.client_id.chars().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect()) }
+}
+
+#[tauri::command]
+pub fn posture_microsoft_status(app: AppHandle) -> Result<MicrosoftStatus, String> {
+    Ok(microsoft_status(&app.path().app_data_dir().map_err(|e| e.to_string())?.join("posture")))
+}
+
+/// Saves the two IDs from the app registration, after checking they read as IDs.
+#[tauri::command]
+pub fn posture_microsoft_set(app: AppHandle, client_id: String, tenant: String) -> Result<MicrosoftStatus, String> {
+    let parsed = microsoft::parse_app(&client_id, &tenant)?;
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?.join("posture");
+    std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
+    std::fs::write(microsoft_app_path(&data), serde_json::json!({ "client_id": parsed.client_id, "tenant": parsed.tenant }).to_string())
+        .map_err(|e| format!("Couldn't save the app: {e}"))?;
+    Ok(microsoft_status(&data))
+}
+
+#[tauri::command]
+pub fn posture_microsoft_clear(app: AppHandle) -> Result<MicrosoftStatus, String> {
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?.join("posture");
+    let _ = std::fs::remove_file(microsoft_app_path(&data));
+    Ok(microsoft_status(&data))
+}
+
+#[derive(Serialize)]
+pub struct BuiltinClients {
+    pub google: bool,
+    pub microsoft: bool,
+}
+
+/// Which sign-in clients this build carries, so the app only asks for setup that is needed.
+#[tauri::command]
+pub fn posture_builtin_clients() -> BuiltinClients {
+    BuiltinClients { google: google::has_builtin_client(), microsoft: microsoft::has_builtin_client() }
+}
+
+#[derive(Serialize)]
+pub struct AwsStatus {
+    /// The end of the access key ID, so the person can tell which key is in use. None when no key is added.
+    pub key: Option<String>,
+}
+
+fn aws_status(data: &Path) -> AwsStatus {
+    AwsStatus { key: aws::read_key(data).map(|k| k.id.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect()) }
+}
+
+fn posture_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("posture"))
+}
+
+#[tauri::command]
+pub fn posture_aws_status(app: AppHandle) -> Result<AwsStatus, String> {
+    Ok(aws_status(&posture_dir(&app)?))
+}
+
+/// Saves the access key from the CSV the person downloaded from AWS, after checking it reads as one.
+#[tauri::command]
+pub fn posture_aws_set(app: AppHandle, csv: String) -> Result<AwsStatus, String> {
+    let data = posture_dir(&app)?;
+    aws::save_key(&data, &aws::parse_access_key_csv(&csv)?)?;
+    Ok(aws_status(&data))
+}
+
+#[tauri::command]
+pub fn posture_aws_clear(app: AppHandle) -> Result<AwsStatus, String> {
+    let data = posture_dir(&app)?;
+    aws::forget_key(&data);
+    Ok(aws_status(&data))
+}
+
+/// The exact permissions the scan needs, as an IAM policy to paste in.
+#[tauri::command]
+pub fn posture_aws_policy() -> String {
+    aws::iam_policy()
 }
 
 /// Stops the running scan, if there is one. The scan notices between requests.
