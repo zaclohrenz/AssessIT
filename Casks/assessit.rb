@@ -1,6 +1,6 @@
 cask "assessit" do
-  version "0.2.4"
-  sha256 "99a1136a3a4d0c23ac27f2091c38b99279671157e472836c93ed28505ac894f4"
+  version "0.2.5"
+  sha256 "d55f8fbe5bdbc00fa27523eb663b1a39f72e22a78b67389ab345a40faed6baca"
 
   url "https://github.com/zaclohrenz/AssessIT/releases/download/v#{version}/AssessIT-#{version}-macos-universal.zip"
   name "AssessIT"
