@@ -1,0 +1,20 @@
+[
+  {
+    "clientId": "sp-reporter",
+    "resourceId": "graph-sp",
+    "scope": "Mail.ReadWrite Directory.Read.All",
+    "consentType": "AllPrincipals"
+  },
+  {
+    "clientId": "sp-ms",
+    "resourceId": "graph-sp",
+    "scope": "Mail.Read",
+    "consentType": "AllPrincipals"
+  },
+  {
+    "clientId": "sp-legacy",
+    "resourceId": "369aeace-0da3-434f-a94b-cdd518008814",
+    "scope": "user_impersonation",
+    "consentType": "Principal"
+  }
+]

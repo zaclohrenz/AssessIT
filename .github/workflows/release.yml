@@ -26,6 +26,14 @@ on:
         type: string
         required: false
 
+# Sign-in client IDs are compiled into release builds from these repository secrets (Settings → Secrets and
+# variables → Actions → Secrets). None is in the source. Builds without them ask each person to set up their own.
+env:
+  ASSESSIT_MS_GRAPH_CLIENT_ID: ${{ secrets.ASSESSIT_MS_GRAPH_CLIENT_ID }}
+  ASSESSIT_MS_AZURE_CLIENT_ID: ${{ secrets.ASSESSIT_MS_AZURE_CLIENT_ID }}
+  ASSESSIT_GOOGLE_CLIENT_ID: ${{ secrets.ASSESSIT_GOOGLE_CLIENT_ID }}
+  ASSESSIT_GOOGLE_CLIENT_SECRET: ${{ secrets.ASSESSIT_GOOGLE_CLIENT_SECRET }}
+
 concurrency:
   group: release
   cancel-in-progress: false

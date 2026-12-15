@@ -1,0 +1,6 @@
+{
+  "name": "public-assets",
+  "iamConfiguration": {
+    "publicAccessPrevention": "inherited"
+  }
+}

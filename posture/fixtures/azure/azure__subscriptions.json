@@ -1,0 +1,12 @@
+[
+  {
+    "subscriptionId": "11111111-aaaa-bbbb-cccc-000000000001",
+    "displayName": "Sample production",
+    "state": "Enabled"
+  },
+  {
+    "subscriptionId": "22222222-aaaa-bbbb-cccc-000000000002",
+    "displayName": "Old sandbox",
+    "state": "Disabled"
+  }
+]

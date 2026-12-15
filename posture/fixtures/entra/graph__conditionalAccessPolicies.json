@@ -1,0 +1,8 @@
+[
+  {"displayName":"Require MFA for all users","state":"enabled",
+   "conditions":{"users":{"includeUsers":["All"],"includeRoles":[]},"applications":{"includeApplications":["All"]},"clientAppTypes":["all"]},
+   "grantControls":{"builtInControls":["mfa"]}},
+  {"displayName":"Block legacy auth (report-only)","state":"enabledForReportingButNotEnforced",
+   "conditions":{"users":{"includeUsers":["All"]},"applications":{"includeApplications":["All"]},"clientAppTypes":["exchangeActiveSync","other"]},
+   "grantControls":{"builtInControls":["block"]}}
+]

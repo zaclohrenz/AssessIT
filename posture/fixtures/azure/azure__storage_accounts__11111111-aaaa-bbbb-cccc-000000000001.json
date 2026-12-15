@@ -1,0 +1,24 @@
+[
+  {
+    "name": "stpublic",
+    "properties": {
+      "allowBlobPublicAccess": true,
+      "supportsHttpsTrafficOnly": false,
+      "publicNetworkAccess": "Enabled",
+      "networkAcls": {
+        "defaultAction": "Allow"
+      }
+    }
+  },
+  {
+    "name": "stprivate",
+    "properties": {
+      "allowBlobPublicAccess": false,
+      "supportsHttpsTrafficOnly": true,
+      "publicNetworkAccess": "Disabled",
+      "networkAcls": {
+        "defaultAction": "Deny"
+      }
+    }
+  }
+]

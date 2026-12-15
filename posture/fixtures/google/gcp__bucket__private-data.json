@@ -1,0 +1,6 @@
+{
+  "name": "private-data",
+  "iamConfiguration": {
+    "publicAccessPrevention": "enforced"
+  }
+}

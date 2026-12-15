@@ -1,0 +1,32 @@
+[
+  {
+    "id": "1",
+    "displayName": "Legacy ETL",
+    "passwordCredentials": [
+      {
+        "endDateTime": "2024-01-01T00:00:00.5Z"
+      }
+    ],
+    "keyCredentials": []
+  },
+  {
+    "id": "2",
+    "displayName": "Cert Only",
+    "passwordCredentials": [],
+    "keyCredentials": [
+      {
+        "endDateTime": "2030-05-01T10:00:00.12Z"
+      }
+    ]
+  },
+  {
+    "id": "3",
+    "displayName": "Expiring Cert",
+    "passwordCredentials": [],
+    "keyCredentials": [
+      {
+        "endDateTime": "2026-12-20T12:00:00.95+00:00"
+      }
+    ]
+  }
+]

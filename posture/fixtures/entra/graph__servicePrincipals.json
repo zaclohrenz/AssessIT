@@ -1,0 +1,23 @@
+[
+  {
+    "id": "sp-reporter",
+    "displayName": "Contoso Reporter",
+    "appOwnerOrganizationId": "11111111-2222-3333-4444-555555555555",
+    "passwordCredentials": [],
+    "keyCredentials": []
+  },
+  {
+    "id": "sp-ms",
+    "displayName": "Microsoft Office",
+    "appOwnerOrganizationId": "72f988bf-86f1-41af-91ab-2d7cd011db47",
+    "passwordCredentials": [],
+    "keyCredentials": []
+  },
+  {
+    "id": "sp-legacy",
+    "displayName": "Old Connector",
+    "appOwnerOrganizationId": "11111111-2222-3333-4444-555555555555",
+    "passwordCredentials": [],
+    "keyCredentials": []
+  }
+]

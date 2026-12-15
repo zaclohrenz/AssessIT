@@ -1,0 +1,47 @@
+[
+  {
+    "name": "allow-ssh-world",
+    "direction": "INGRESS",
+    "disabled": false,
+    "sourceRanges": [
+      "0.0.0.0/0"
+    ],
+    "allowed": [
+      {
+        "IPProtocol": "tcp",
+        "ports": [
+          "22"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "allow-web",
+    "direction": "INGRESS",
+    "disabled": false,
+    "sourceRanges": [
+      "0.0.0.0/0"
+    ],
+    "allowed": [
+      {
+        "IPProtocol": "tcp",
+        "ports": [
+          "443"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "allow-all-internal",
+    "direction": "INGRESS",
+    "disabled": false,
+    "sourceRanges": [
+      "10.0.0.0/8"
+    ],
+    "allowed": [
+      {
+        "IPProtocol": "all"
+      }
+    ]
+  }
+]
